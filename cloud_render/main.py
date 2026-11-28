@@ -297,7 +297,7 @@ async def health_check():
             "count": len(hub.android_clients),
             "clients": list(hub.android_client_info.values())
         },
-        "published_pages_count": len(ResearchPublisher.PAGE_CACHE) + len(PUBLISHED_PAGES)
+        "published_pages_count": len(PUBLISHED_PAGES)
     }
 
 
@@ -307,14 +307,9 @@ async def serve_published_page(slug: str):
     Dynamically serves generated responsive HTML/Tailwind pages
     (e.g., PC build guides, deep research reports) created by Jarvis.
     """
-    # 1. Check ResearchPublisher memory cache
-    if slug in ResearchPublisher.PAGE_CACHE:
-        html = ResearchPublisher.PAGE_CACHE[slug].get("html", "")
-        return HTMLResponse(content=html, status_code=200)
-
-    # 2. Check local published pages dict
+    # Check published pages dict
     if slug in PUBLISHED_PAGES:
-        html = PUBLISHED_PAGES[slug].get("html_content", "")
+        html = PUBLISHED_PAGES[slug].get("html_content", "") or PUBLISHED_PAGES[slug].get("html", "")
         return HTMLResponse(content=html, status_code=200)
 
     # 404 sleek fallback page
