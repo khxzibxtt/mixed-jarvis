@@ -1,0 +1,384 @@
+"""
+Mixed Jarvis - PC Worker Daemon (Windows 11 Acer Aspire 3)
+Persistent background worker connecting to Render.com Cloud Relay via WebSocket.
+Owns local SQLite database (D:\\JarvisVault\\jarvis_memory.db), performs automated backups to C:\\JarvisBackup,
+executes PC tools (Unified Storage, PowerShell, Hardware Health, ADB, JADX),
+and runs the 10-minute Render keepalive ping loop so Render free tier never sleeps.
+"""
+
+import os
+import sys
+import time
+import json
+import logging
+import asyncio
+import traceback
+from typing import Dict, Any, Optional
+import httpx
+import websockets
+
+from ..shared.constants import (
+    DeviceType,
+    MessageType,
+    DEFAULT_PORT,
+    DEFAULT_KEEP_ALIVE_INTERVAL,
+    HEALTH_PING_INTERVAL_SECONDS,
+    VAULT_DIR_PRIMARY,
+    VAULT_DIR_BACKUP,
+    DB_FILE_PRIMARY
+)
+from ..shared.protocol import (
+    BaseEnvelope,
+    AuthPayload,
+    HeartbeatPayload,
+    ToolCallRequestPayload,
+    ToolCallResponsePayload,
+    FileTransferInitPayload,
+    FileTransferChunkPayload,
+    FileTransferAckPayload,
+    FileTransferCompletePayload,
+    PublishedPagePayload
+)
+from .database import DatabaseManager
+from .tools.storage_vault import StorageVaultTool
+from .tools.pc_operator import PCOperatorTool
+
+# Setup logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] [PCWorker] %(message)s"
+)
+logger = logging.getLogger("PCWorker")
+
+JARVIS_SECRET_KEY = os.getenv("JARVIS_SECRET_KEY", "mixed_jarvis_secret_key_2026")
+RENDER_URL = os.getenv("RENDER_URL", "https://mixed-jarvis-relay.onrender.com").rstrip("/")
+# Convert HTTP URL to WebSocket URL
+WS_URL = os.getenv("WS_RELAY_URL")
+if not WS_URL:
+    if RENDER_URL.startswith("https://"):
+        WS_URL = RENDER_URL.replace("https://", "wss://") + "/ws"
+    elif RENDER_URL.startswith("http://"):
+        WS_URL = RENDER_URL.replace("http://", "ws://") + "/ws"
+    else:
+        WS_URL = f"wss://{RENDER_URL}/ws"
+
+
+class PCWorkerDaemon:
+    """
+    Main daemon running on Windows 11 Acer Aspire 3.
+    """
+
+    def __init__(self):
+        self.db = DatabaseManager()
+        self.storage_vault = StorageVaultTool(self.db)
+        self.pc_operator = PCOperatorTool()
+        self.ws: Optional[websockets.WebSocketClientProtocol] = None
+        self.is_running = True
+        self.http_client = httpx.AsyncClient(timeout=30.0)
+
+    # =====================================================================
+    # TOOL EXECUTION DISPATCHER
+    # =====================================================================
+
+    async def execute_local_tool(self, tool_name: str, args: Dict[str, Any]) -> Any:
+        """Dispatches tool call to appropriate PC tool."""
+        logger.info(f"Executing PC tool: {tool_name} with args: {args}")
+
+        # 1. Storage & File Organizer Tools
+        if tool_name == "scan_and_index_storage":
+            devices = args.get("devices")
+            root_path = args.get("root_path")
+            return await asyncio.to_thread(self.storage_vault.scan_and_index_storage, devices, root_path)
+
+        elif tool_name == "search_unified_files":
+            query = args.get("query")
+            extension = args.get("extension")
+            device_filter = args.get("device_filter")
+            limit = args.get("limit", 50)
+            return await asyncio.to_thread(self.storage_vault.search_unified_files, query, extension, device_filter, limit)
+
+        elif tool_name == "organize_fixit_apks":
+            action = args.get("action", "COPY")
+            return await asyncio.to_thread(self.storage_vault.organize_fixit_apks, action)
+
+        # 2. PC Operator Tools
+        elif tool_name == "execute_powershell":
+            command = args.get("command", "")
+            return await asyncio.to_thread(self.pc_operator.execute_powershell, command)
+
+        elif tool_name == "get_pc_system_health":
+            return await asyncio.to_thread(self.pc_operator.get_pc_system_health)
+
+        elif tool_name == "adb_command":
+            subcommand = args.get("subcommand", "devices")
+            sub_args = args.get("args")
+            return await asyncio.to_thread(self.pc_operator.adb_command, subcommand, sub_args)
+
+        elif tool_name == "run_jadx_decompile":
+            apk_path = args.get("apk_path", "")
+            output_dir = args.get("output_dir")
+            return await asyncio.to_thread(self.pc_operator.run_jadx_decompile, apk_path, output_dir)
+
+        elif tool_name == "launch_app":
+            app_name = args.get("app_name", "")
+            return await asyncio.to_thread(self.pc_operator.launch_app, app_name)
+
+        # 3. Persistent SQLite Memory Tools
+        elif tool_name == "set_memory":
+            key = args.get("key", "")
+            content = args.get("content", "")
+            category = args.get("category", "general")
+            success = self.db.set_memory(key, content, category)
+            return {"success": success, "key": key}
+
+        elif tool_name == "get_memory":
+            key = args.get("key", "")
+            content = self.db.get_memory(key)
+            return {"key": key, "content": content}
+
+        elif tool_name == "list_memories":
+            category = args.get("category")
+            return self.db.list_memories(category)
+
+        elif tool_name == "backup_database":
+            backup_path = self.db.perform_backup()
+            return {"status": "success", "backup_path": backup_path}
+
+        else:
+            raise ValueError(f"Unknown PC tool: {tool_name}")
+
+    # =====================================================================
+    # RENDER FREE-TIER KEEPALIVE PING LOOP (EVERY 10 MINUTES)
+    # =====================================================================
+
+    async def render_keepalive_loop(self):
+        """
+        Pings Render's /health endpoint every 10 minutes so Render free-tier
+        instances never enter sleep state while the PC is online.
+        """
+        health_url = f"{RENDER_URL}/health"
+        logger.info(f"Starting Render free-tier resilience keepalive loop targeting {health_url}")
+
+        while self.is_running:
+            try:
+                resp = await self.http_client.get(health_url)
+                if resp.status_code == 200:
+                    logger.info(f"[KeepAlive] Render health check OK: {resp.status_code}")
+                else:
+                    logger.warning(f"[KeepAlive] Render returned non-200: {resp.status_code}")
+            except Exception as e:
+                logger.warning(f"[KeepAlive] Health ping failed: {e}")
+
+            # Sleep 10 minutes (600 seconds)
+            await asyncio.sleep(HEALTH_PING_INTERVAL_SECONDS)
+
+    # =====================================================================
+    # SQLITE PERIODIC BACKUP LOOP (EVERY 1 HOUR)
+    # =====================================================================
+
+    async def database_backup_loop(self):
+        """Backs up D:\\JarvisVault\\jarvis_memory.db to C:\\JarvisBackup every hour."""
+        logger.info("Starting automated SQLite hourly backup loop.")
+        while self.is_running:
+            await asyncio.sleep(3600)
+            try:
+                dest = await asyncio.to_thread(self.db.perform_backup)
+                logger.info(f"[Hourly Backup] Database backed up to {dest}")
+            except Exception as e:
+                logger.error(f"[Hourly Backup] Backup error: {e}")
+
+    # =====================================================================
+    # WEBSOCKET WORKER CONNECTION & MESSAGE HANDLING
+    # =====================================================================
+
+    async def connect_and_listen(self):
+        """Main WebSocket loop with automatic reconnection."""
+        retry_delay = 3
+
+        while self.is_running:
+            try:
+                logger.info(f"Connecting to Cloud Relay at {WS_URL} ...")
+                async with websockets.connect(
+                    WS_URL,
+                    ping_interval=20,
+                    ping_timeout=20,
+                    max_size=20 * 1024 * 1024  # 20MB message buffer
+                ) as ws:
+                    self.ws = ws
+                    logger.info("Connected to Cloud Relay! Sending AUTH handshake...")
+
+                    # 1. Send AUTH handshake
+                    health_meta = self.pc_operator.get_pc_system_health()
+                    auth_env = BaseEnvelope(
+                        message_type=MessageType.AUTH,
+                        source_device=DeviceType.PC_WORKER,
+                        target_device=DeviceType.CLOUD_RELAY,
+                        payload=AuthPayload(
+                            token=JARVIS_SECRET_KEY,
+                            client_id="pc_worker_acer_aspire_3",
+                            metadata={
+                                "hostname": os.environ.get("COMPUTERNAME", "Acer-Aspire-3"),
+                                "platform": sys.platform,
+                                "vault_path": self.db.db_path,
+                                "backup_dir": self.db.backup_dir,
+                                "health": health_meta
+                            }
+                        ).model_dump()
+                    )
+                    await ws.send(auth_env.model_dump_json())
+
+                    # 2. Wait for Auth ACK
+                    ack_raw = await ws.recv()
+                    ack_data = json.loads(ack_raw)
+                    ack_env = BaseEnvelope(**ack_data)
+                    if ack_env.message_type != MessageType.AUTH_ACK:
+                        logger.error(f"Failed auth handshake: {ack_env.error}")
+                        await asyncio.sleep(5)
+                        continue
+
+                    logger.info("Authenticated successfully with Cloud Relay.")
+                    retry_delay = 3
+
+                    # Spawn heartbeat task
+                    heartbeat_task = asyncio.create_task(self._heartbeat_loop(ws))
+
+                    try:
+                        # Message receiving loop
+                        async for raw_msg in ws:
+                            asyncio.create_task(self._handle_message(ws, raw_msg))
+                    finally:
+                        heartbeat_task.cancel()
+
+            except (websockets.exceptions.ConnectionClosedError, websockets.exceptions.ConnectionClosedOK) as e:
+                logger.warning(f"Connection to Cloud Relay closed: {e}")
+            except Exception as e:
+                logger.error(f"Error connecting to Cloud Relay: {e}")
+
+            logger.info(f"Reconnecting in {retry_delay}s...")
+            await asyncio.sleep(retry_delay)
+            retry_delay = min(retry_delay * 1.5, 60)
+
+    async def _heartbeat_loop(self, ws: websockets.WebSocketClientProtocol):
+        """Sends periodic WebSocket heartbeats to keep the socket alive."""
+        while True:
+            try:
+                await asyncio.sleep(DEFAULT_KEEP_ALIVE_INTERVAL)
+                hb = BaseEnvelope(
+                    message_type=MessageType.HEARTBEAT,
+                    source_device=DeviceType.PC_WORKER,
+                    target_device=DeviceType.CLOUD_RELAY,
+                    payload=HeartbeatPayload(
+                        device_type=DeviceType.PC_WORKER,
+                        timestamp=time.time(),
+                        system_health={"cpu_pct": psutil.cpu_percent(), "ram_pct": psutil.virtual_memory().percent}
+                    ).model_dump()
+                )
+                await ws.send(hb.model_dump_json())
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.debug(f"Heartbeat send failed: {e}")
+                break
+
+    async def _handle_message(self, ws: websockets.WebSocketClientProtocol, raw_msg: str):
+        """Processes incoming envelopes from Cloud Relay."""
+        try:
+            data = json.loads(raw_msg)
+            envelope = BaseEnvelope(**data)
+
+            if envelope.message_type == MessageType.TOOL_CALL_REQUEST:
+                req = ToolCallRequestPayload(**envelope.payload)
+                start_t = time.time()
+                try:
+                    res = await self.execute_local_tool(req.tool_name, req.arguments)
+                    response_payload = ToolCallResponsePayload(
+                        call_id=req.call_id,
+                        session_id=req.session_id,
+                        tool_name=req.tool_name,
+                        success=True,
+                        result=res,
+                        execution_time_seconds=round(time.time() - start_t, 2)
+                    )
+                except Exception as e:
+                    logger.error(f"Tool {req.tool_name} execution error: {e}", exc_info=True)
+                    response_payload = ToolCallResponsePayload(
+                        call_id=req.call_id,
+                        session_id=req.session_id,
+                        tool_name=req.tool_name,
+                        success=False,
+                        result=None,
+                        error=f"{type(e).__name__}: {str(e)}",
+                        execution_time_seconds=round(time.time() - start_t, 2)
+                    )
+
+                resp_env = BaseEnvelope(
+                    message_type=MessageType.TOOL_CALL_RESPONSE,
+                    source_device=DeviceType.PC_WORKER,
+                    target_device=DeviceType.CLOUD_RELAY,
+                    session_id=req.session_id,
+                    payload=response_payload.model_dump()
+                )
+                await ws.send(resp_env.model_dump_json())
+
+            elif envelope.message_type == MessageType.FILE_TRANSFER_INIT:
+                init_p = FileTransferInitPayload(**envelope.payload)
+                logger.info(f"Incoming file transfer init: {init_p.filename} ({init_p.total_size_bytes} bytes)")
+
+            elif envelope.message_type == MessageType.FILE_TRANSFER_CHUNK:
+                chunk_p = FileTransferChunkPayload(**envelope.payload)
+                chunk_res = self.storage_vault.receive_chunk(
+                    transfer_id=chunk_p.transfer_id,
+                    chunk_index=chunk_p.chunk_index,
+                    total_chunks=chunk_p.total_chunks,
+                    data_base64=chunk_p.data_base64,
+                    target_filename=f"received_{chunk_p.transfer_id}"
+                )
+                # Send ACK
+                ack_env = BaseEnvelope(
+                    message_type=MessageType.FILE_TRANSFER_ACK,
+                    source_device=DeviceType.PC_WORKER,
+                    target_device=envelope.source_device,
+                    payload=FileTransferAckPayload(
+                        transfer_id=chunk_p.transfer_id,
+                        chunk_index=chunk_p.chunk_index,
+                        status="received"
+                    ).model_dump()
+                )
+                await ws.send(ack_env.model_dump_json())
+
+            elif envelope.message_type == MessageType.MOBILE_SCAN_RESPONSE:
+                scan_files = envelope.payload.get("files", [])
+                logger.info(f"Received native mobile scan response with {len(scan_files)} files from Android App Bridge")
+                self.storage_vault.index_phone_files_from_app_bridge(scan_files)
+
+        except Exception as e:
+            logger.error(f"Error handling message: {e}", exc_info=True)
+
+    # =====================================================================
+    # ENTRYPOINT
+    # =====================================================================
+
+    async def start(self):
+        """Starts all concurrent daemon tasks."""
+        logger.info("=== Starting Mixed Jarvis PC Worker Daemon ===")
+        logger.info(f"Host: Acer Aspire 3 (Windows 11)")
+        logger.info(f"Primary SQLite Vault: {self.db.db_path}")
+        logger.info(f"Backup Vault: {self.db.backup_dir}")
+
+        await asyncio.gather(
+            self.connect_and_listen(),
+            self.render_keepalive_loop(),
+            self.database_backup_loop()
+        )
+
+
+def main():
+    daemon = PCWorkerDaemon()
+    try:
+        asyncio.run(daemon.start())
+    except KeyboardInterrupt:
+        logger.info("PC Worker daemon stopped by user.")
+
+
+if __name__ == "__main__":
+    main()

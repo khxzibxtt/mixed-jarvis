@@ -1,0 +1,32 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+build/
+dist/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Secrets & Environment variables
+.env
+
+# Local SQLite databases & backups
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+JarvisVault/
+JarvisBackup/
+Downloads/
+Decompiled/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
