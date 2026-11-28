@@ -1,0 +1,55 @@
+name: Build Windows PC Executable (MixedJarvisWorker.exe)
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+        cache: "pip"
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pyinstaller
+        pip install -r requirements.txt
+
+    - name: Build Standalone Executable with PyInstaller
+      run: |
+        cd pc_worker
+        pyinstaller --clean --noconfirm MixedJarvisWorker.spec
+
+    - name: Upload Executable Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: MixedJarvisWorker-Windows-x64
+        path: pc_worker/dist/MixedJarvisWorker.exe
+        if-no-files-found: error
+
+    - name: Create GitHub Release with Pre-built EXE
+      uses: softprops/action-gh-release@v2
+      if: startsWith(github.ref, 'refs/heads/main')
+      with:
+        tag_name: v2.0.0-windows-release
+        name: Mixed Jarvis Worker v2.0.0 (Windows 11)
+        body: |
+          ### Mixed Jarvis PC Worker Daemon for Windows 11 (Acer Aspire 3)
+          
+          **Download `MixedJarvisWorker.exe` below.**
+          - No Python required.
+          - Runs the 1TB WD Drive vault (`D:\JarvisVault\jarvis_memory.db`) and hot backups (`C:\JarvisBackup\`).
+          - Automatically keeps Render free-tier instance alive 24/7.
+        files: pc_worker/dist/MixedJarvisWorker.exe
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
