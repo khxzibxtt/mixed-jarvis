@@ -13,24 +13,44 @@ import logging
 from typing import Dict, Any, List, Optional, Callable, Awaitable
 import httpx
 
-from ..shared.constants import (
-    DeviceType,
-    MessageType,
-    FAST_ROUTER_MODEL,
-    FAST_BACKUP_MODEL,
-    FRONTIER_DEEP_MODEL,
-    FRONTIER_REASONER_MODEL
-)
-from ..shared.protocol import (
-    BaseEnvelope,
-    CommandRequestPayload,
-    AgentProgressPayload,
-    FinalResponsePayload,
-    ToolCallRequestPayload,
-    ToolCallResponsePayload
-)
-from .tools.research_publisher import ResearchPublisher
-from .tools.base import ToolDefinition
+try:
+    from ..shared.constants import (
+        DeviceType,
+        MessageType,
+        FAST_ROUTER_MODEL,
+        FAST_BACKUP_MODEL,
+        FRONTIER_DEEP_MODEL,
+        FRONTIER_REASONER_MODEL
+    )
+    from ..shared.protocol import (
+        BaseEnvelope,
+        CommandRequestPayload,
+        AgentProgressPayload,
+        FinalResponsePayload,
+        ToolCallRequestPayload,
+        ToolCallResponsePayload
+    )
+    from .tools.research_publisher import ResearchPublisher
+    from .tools.base import ToolDefinition
+except (ImportError, ValueError):
+    from shared.constants import (
+        DeviceType,
+        MessageType,
+        FAST_ROUTER_MODEL,
+        FAST_BACKUP_MODEL,
+        FRONTIER_DEEP_MODEL,
+        FRONTIER_REASONER_MODEL
+    )
+    from shared.protocol import (
+        BaseEnvelope,
+        CommandRequestPayload,
+        AgentProgressPayload,
+        FinalResponsePayload,
+        ToolCallRequestPayload,
+        ToolCallResponsePayload
+    )
+    from cloud_render.tools.research_publisher import ResearchPublisher
+    from cloud_render.tools.base import ToolDefinition
 
 logger = logging.getLogger("AIRouter")
 

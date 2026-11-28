@@ -18,30 +18,56 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
-from ..shared.constants import (
-    DeviceType,
-    MessageType,
-    DEFAULT_PORT,
-    HEALTH_PING_INTERVAL_SECONDS,
-    DEFAULT_KEEP_ALIVE_INTERVAL
-)
-from ..shared.protocol import (
-    BaseEnvelope,
-    AuthPayload,
-    HeartbeatPayload,
-    CommandRequestPayload,
-    AgentProgressPayload,
-    FinalResponsePayload,
-    ToolCallRequestPayload,
-    ToolCallResponsePayload,
-    FileTransferInitPayload,
-    FileTransferChunkPayload,
-    FileTransferAckPayload,
-    FileTransferCompletePayload,
-    PublishedPagePayload
-)
-from .tools.research_publisher import ResearchPublisher
-from .router import AIRouter
+try:
+    from ..shared.constants import (
+        DeviceType,
+        MessageType,
+        DEFAULT_PORT,
+        HEALTH_PING_INTERVAL_SECONDS,
+        DEFAULT_KEEP_ALIVE_INTERVAL
+    )
+    from ..shared.protocol import (
+        BaseEnvelope,
+        AuthPayload,
+        HeartbeatPayload,
+        CommandRequestPayload,
+        AgentProgressPayload,
+        FinalResponsePayload,
+        ToolCallRequestPayload,
+        ToolCallResponsePayload,
+        FileTransferInitPayload,
+        FileTransferChunkPayload,
+        FileTransferAckPayload,
+        FileTransferCompletePayload,
+        PublishedPagePayload
+    )
+    from .tools.research_publisher import ResearchPublisher
+    from .router import AIRouter
+except (ImportError, ValueError):
+    from shared.constants import (
+        DeviceType,
+        MessageType,
+        DEFAULT_PORT,
+        HEALTH_PING_INTERVAL_SECONDS,
+        DEFAULT_KEEP_ALIVE_INTERVAL
+    )
+    from shared.protocol import (
+        BaseEnvelope,
+        AuthPayload,
+        HeartbeatPayload,
+        CommandRequestPayload,
+        AgentProgressPayload,
+        FinalResponsePayload,
+        ToolCallRequestPayload,
+        ToolCallResponsePayload,
+        FileTransferInitPayload,
+        FileTransferChunkPayload,
+        FileTransferAckPayload,
+        FileTransferCompletePayload,
+        PublishedPagePayload
+    )
+    from cloud_render.tools.research_publisher import ResearchPublisher
+    from cloud_render.router import AIRouter
 
 # Setup logging
 logging.basicConfig(
@@ -545,4 +571,4 @@ async def _relay_file_packet(msg: BaseEnvelope):
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", DEFAULT_PORT))
-    uvicorn.run("mixed_jarvis.cloud_render.main:app", host="0.0.0.0", port=port, reload=False)
+    uvicorn.run(app, host="0.0.0.0", port=port)

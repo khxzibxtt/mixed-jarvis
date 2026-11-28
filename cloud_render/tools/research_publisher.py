@@ -21,8 +21,16 @@ try:
     from bs4 import BeautifulSoup
 except ImportError:
     BeautifulSoup = None
-from .base import ToolDefinition, ToolParameter
-from ...shared.constants import DEFAULT_TARGET_CURRENCY, OMR_USD_RATE
+try:
+    from .base import ToolDefinition, ToolParameter
+    from ...shared.constants import DEFAULT_TARGET_CURRENCY, OMR_USD_RATE
+except (ImportError, ValueError):
+    try:
+        from cloud_render.tools.base import ToolDefinition, ToolParameter
+        from shared.constants import DEFAULT_TARGET_CURRENCY, OMR_USD_RATE
+    except (ImportError, ValueError):
+        from .base import ToolDefinition, ToolParameter
+        from shared.constants import DEFAULT_TARGET_CURRENCY, OMR_USD_RATE
 
 logger = logging.getLogger("ResearchPublisher")
 

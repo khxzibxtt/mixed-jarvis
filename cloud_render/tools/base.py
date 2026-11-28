@@ -5,7 +5,10 @@ compatible with OpenRouter tool/function calling schema.
 """
 
 from typing import Dict, Any, Callable, Awaitable, List
-from ...shared.protocol import BaseModel, Field
+try:
+    from ...shared.protocol import BaseModel, Field
+except (ImportError, ValueError):
+    from shared.protocol import BaseModel, Field
 
 class ToolParameter(BaseModel):
     name: str
