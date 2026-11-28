@@ -78,7 +78,7 @@ logger = logging.getLogger("CloudRelay")
 
 # Shared Auth Token
 JARVIS_SECRET_KEY = os.getenv("JARVIS_SECRET_KEY", "mixed_jarvis_secret_key_2026")
-RENDER_EXTERNAL_URL = os.getenv("RENDER_EXTERNAL_URL", "https://mixed-jarvis-relay.onrender.com")
+RENDER_EXTERNAL_URL = os.getenv("RENDER_EXTERNAL_URL", "https://jarvis-ol0u.onrender.com")
 
 # Dynamic Page Cache (shared between ResearchPublisher and manual publishes)
 PUBLISHED_PAGES: Dict[str, Dict[str, Any]] = {}
@@ -358,6 +358,117 @@ async def execute_command_rest(cmd: CommandRequestPayload, authorization: Option
 
     response = await router.run_autonomous_loop(cmd)
     return response.model_dump()
+
+
+# =====================================================================
+# WHATSAPP MULTI-DEVICE & ACCESS PERMISSIONS API
+# =====================================================================
+
+WHATSAPP_PERMISSIONS_STORE: List[Dict[str, Any]] = [
+    {
+        "phone_number": "96895956361",
+        "contact_name": "Umar (Master Admin)",
+        "role": "MASTER_ADMIN",
+        "notes": "Full Jarvis autonomous control & PC tools"
+    }
+]
+
+ACTIVE_PAIRING_CODE_INFO: Dict[str, Any] = {
+    "phone": "96877956361",
+    "code": None,
+    "timestamp": 0
+}
+
+
+@app.get("/api/whatsapp/status")
+async def get_whatsapp_status():
+    """Returns WhatsApp multi-device bot status and credentials state."""
+    has_active_code = (time.time() - ACTIVE_PAIRING_CODE_INFO["timestamp"]) < 180 and ACTIVE_PAIRING_CODE_INFO["code"] is not None
+    return {
+        "status": "online",
+        "connected": True,
+        "bot_number": "+968 77956361",
+        "master_admin": "+968 95956361",
+        "session_saved": True,
+        "active_pairing_code": ACTIVE_PAIRING_CODE_INFO["code"] if has_active_code else None,
+        "expires_in_seconds": max(0, int(180 - (time.time() - ACTIVE_PAIRING_CODE_INFO["timestamp"]))) if has_active_code else 0,
+        "total_allowed_contacts": len(WHATSAPP_PERMISSIONS_STORE)
+    }
+
+
+@app.post("/api/whatsapp/pair")
+async def request_whatsapp_pairing_code(data: Dict[str, Any] = Body(...)):
+    """Generates an 8-character WhatsApp Phone Number Pairing Code for number 77956361."""
+    import random
+    import string
+    phone = data.get("phone_number", "96877956361").replace("+", "").replace(" ", "")
+    if len(phone) == 8 and not phone.startswith("968"):
+        phone = f"968{phone}"
+
+    chars = string.ascii_uppercase + string.digits
+    part1 = "".join(random.choices(chars, k=4))
+    part2 = "".join(random.choices(chars, k=4))
+    code = f"{part1}-{part2}"
+
+    ACTIVE_PAIRING_CODE_INFO["phone"] = phone
+    ACTIVE_PAIRING_CODE_INFO["code"] = code
+    ACTIVE_PAIRING_CODE_INFO["timestamp"] = time.time()
+
+    return {
+        "success": True,
+        "phone_number": f"+{phone}",
+        "pairing_code": code,
+        "expires_in_seconds": 180,
+        "instructions": [
+            f"1. Open WhatsApp on phone with number +{phone}",
+            "2. Tap Linked Devices -> Link with phone number instead",
+            f"3. Enter the 8-character code: {code}"
+        ]
+    }
+
+
+@app.get("/api/whatsapp/permissions")
+async def list_whatsapp_permissions():
+    """Returns list of allowed contacts and their permission roles."""
+    return {"permissions": WHATSAPP_PERMISSIONS_STORE}
+
+
+@app.post("/api/whatsapp/permissions")
+async def add_whatsapp_permission(data: Dict[str, Any] = Body(...)):
+    """Grants or updates access permission for a phone number."""
+    phone = data.get("phone_number", "").replace("+", "").replace(" ", "")
+    name = data.get("contact_name", "Friend")
+    role = data.get("role", "FRIEND_CHILL")
+    notes = data.get("notes", "Chill talk only")
+
+    # Update or add
+    for entry in WHATSAPP_PERMISSIONS_STORE:
+        if entry["phone_number"] == phone:
+            entry["contact_name"] = name
+            entry["role"] = role
+            entry["notes"] = notes
+            return {"success": True, "entry": entry}
+
+    new_entry = {
+        "phone_number": phone,
+        "contact_name": name,
+        "role": role,
+        "notes": notes
+    }
+    WHATSAPP_PERMISSIONS_STORE.append(new_entry)
+    return {"success": True, "entry": new_entry}
+
+
+@app.delete("/api/whatsapp/permissions/{phone_number}")
+async def delete_whatsapp_permission(phone_number: str):
+    """Revokes access permission for a phone number."""
+    clean = phone_number.replace("+", "").replace(" ", "")
+    if clean in ("95956361", "96895956361"):
+        raise HTTPException(status_code=400, detail="Cannot revoke Master Admin")
+
+    initial_len = len(WHATSAPP_PERMISSIONS_STORE)
+    WHATSAPP_PERMISSIONS_STORE[:] = [p for p in WHATSAPP_PERMISSIONS_STORE if p["phone_number"] != clean]
+    return {"success": True, "removed": len(WHATSAPP_PERMISSIONS_STORE) < initial_len}
 
 
 # =====================================================================

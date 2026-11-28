@@ -58,7 +58,7 @@ class ResearchPublisher:
         github_repo: Optional[str] = None,
         tavily_api_key: Optional[str] = None
     ):
-        self.render_base_url = (render_base_url or os.getenv("RENDER_EXTERNAL_URL", "https://mixed-jarvis.onrender.com")).rstrip("/")
+        self.render_base_url = (render_base_url or os.getenv("RENDER_EXTERNAL_URL", "https://jarvis-ol0u.onrender.com")).rstrip("/")
         self.github_token = github_token or os.getenv("GITHUB_TOKEN", "")
         self.github_repo = github_repo or os.getenv("GITHUB_REPO", "")  # format: "username/repo"
         self.tavily_api_key = tavily_api_key or os.getenv("TAVILY_API_KEY", "")

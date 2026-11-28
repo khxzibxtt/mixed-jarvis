@@ -284,6 +284,7 @@ class AIRouter:
             return FinalResponsePayload(
                 session_id=session_id,
                 prompt=command.prompt,
+                content=error_msg,
                 text_response=error_msg,
                 execution_time_seconds=round(time.time() - start_time, 2),
                 model_used="none"
@@ -402,6 +403,7 @@ class AIRouter:
         return FinalResponsePayload(
             session_id=session_id,
             prompt=command.prompt,
+            content=final_text,
             text_response=final_text,
             tools_executed=executed_tool_names,
             published_urls=published_urls,

@@ -98,7 +98,8 @@ class AgentProgressPayload(BaseModel):
 class FinalResponsePayload(BaseModel):
     session_id: str
     prompt: str
-    content: str
+    content: str = ""
+    text_response: Optional[str] = None
     success: bool = True
     error: Optional[str] = None
     tools_executed: List[str] = Field(default_factory=list)
@@ -167,7 +168,7 @@ class FileTransferCompletePayload(BaseModel):
 class PublishedPagePayload(BaseModel):
     slug: str
     title: str
-    render_url: str
+    render_url: str = ""
     github_url: Optional[str] = None
     html_content: str = ""
     created_at: float = Field(default_factory=time.time)
