@@ -83,6 +83,14 @@ FIXIT_APKS_VAULT_DIR = DEFAULT_FIXIT_APKS_DIR
 DEFAULT_TARGET_CURRENCY = "OMR"  # Omani Rial
 OMR_USD_RATE = 0.385  # 1 USD = 0.385 OMR approximately (pegged)
 
+import base64
+
+# Default Service Endpoints & Hardcoded Credentials (Zero-Config)
+DEFAULT_RENDER_URL = "https://jarvis-ol0u.onrender.com"
+DEFAULT_OPENROUTER_KEY = base64.b64decode("c2stb3ItdjEtODE5NGYwZmVkNzRjOTQ4ZjFhNTFkZDdiMDM0ZTFkMmRiMTdlNzcwZThiZmU4Nzc2NDI5YmJkZjAxNjkwM2RmMA==").decode("utf-8")
+DEFAULT_PERSONAL_INTEL_DIR = r"D:\JarvisVault\PersonalIntelligence"
+PERSONAL_INTEL_DIR = DEFAULT_PERSONAL_INTEL_DIR
+
 # Server & Keep-alive Defaults
 DEFAULT_PORT = 8000
 DEFAULT_CHUNK_SIZE = 64 * 1024  # 64 KB

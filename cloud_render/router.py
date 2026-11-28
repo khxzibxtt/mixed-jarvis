@@ -20,7 +20,8 @@ try:
         FAST_ROUTER_MODEL,
         FAST_BACKUP_MODEL,
         FRONTIER_DEEP_MODEL,
-        FRONTIER_REASONER_MODEL
+        FRONTIER_REASONER_MODEL,
+        DEFAULT_OPENROUTER_KEY
     )
     from ..shared.protocol import (
         BaseEnvelope,
@@ -39,7 +40,8 @@ except (ImportError, ValueError):
         FAST_ROUTER_MODEL,
         FAST_BACKUP_MODEL,
         FRONTIER_DEEP_MODEL,
-        FRONTIER_REASONER_MODEL
+        FRONTIER_REASONER_MODEL,
+        DEFAULT_OPENROUTER_KEY
     )
     from shared.protocol import (
         BaseEnvelope,
@@ -77,7 +79,7 @@ class AIRouter:
         emit_progress_fn: Optional[Callable[[AgentProgressPayload], Awaitable[None]]] = None,
         pc_online_check_fn: Optional[Callable[[], bool]] = None
     ):
-        self.openrouter_api_key = openrouter_api_key or os.getenv("OPENROUTER_API_KEY", "")
+        self.openrouter_api_key = openrouter_api_key or os.getenv("OPENROUTER_API_KEY", "") or DEFAULT_OPENROUTER_KEY
         self.dispatch_to_pc_fn = dispatch_to_pc_fn
         self.emit_progress_fn = emit_progress_fn
         self.pc_online_check_fn = pc_online_check_fn
@@ -146,6 +148,36 @@ class AIRouter:
                 parameters=[
                     {"name": "apk_path", "type": "string", "description": "Absolute path to the APK file on C:\\ or D:\\."}
                 ]
+            ),
+            ToolDefinition(
+                name="train_on_directory",
+                description="Autonomous self-training tool: batch-scans a PC/Vault directory, extracts personal knowledge and code dossiers, and writes structured intelligence into D:\\JarvisVault\\PersonalIntelligence\\.",
+                parameters=[
+                    {"name": "directory_path", "type": "string", "description": "Folder path to scan (defaults to 'D:\\JarvisVault').", "required": False},
+                    {"name": "max_files", "type": "integer", "description": "Maximum number of files to inspect.", "required": False}
+                ]
+            ),
+            ToolDefinition(
+                name="scan_and_learn_from_file",
+                description="Learns from a specific user document, script, or config and stores extracted intelligence dossier on the 1TB WD drive.",
+                parameters=[
+                    {"name": "file_path", "type": "string", "description": "Absolute path of the file to ingest and learn from."}
+                ]
+            ),
+            ToolDefinition(
+                name="record_learned_rule",
+                description="Records a new learned rule or user preference into D:\\JarvisVault\\PersonalIntelligence\\SelfImprovement\\learned_rules.json so Jarvis permanently self-improves.",
+                parameters=[
+                    {"name": "name", "type": "string", "description": "Identifier name for the rule."},
+                    {"name": "trigger", "type": "string", "description": "Trigger keywords or intent."},
+                    {"name": "behavior", "type": "string", "description": "The exact improved behavior or rule to enforce."},
+                    {"name": "category", "type": "string", "description": "Category (pricing, storage, code, general).", "required": False}
+                ]
+            ),
+            ToolDefinition(
+                name="get_personal_intelligence_summary",
+                description="Retrieves a summary of all personal intelligence, dossiers, and learned rules stored on the 1TB WD drive.",
+                parameters=[]
             )
         ]
         tools.extend(pc_tools)

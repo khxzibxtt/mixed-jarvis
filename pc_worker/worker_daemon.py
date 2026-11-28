@@ -25,7 +25,10 @@ from ..shared.constants import (
     HEALTH_PING_INTERVAL_SECONDS,
     VAULT_DIR_PRIMARY,
     VAULT_DIR_BACKUP,
-    DB_FILE_PRIMARY
+    DB_FILE_PRIMARY,
+    DEFAULT_RENDER_URL,
+    DEFAULT_OPENROUTER_KEY,
+    PERSONAL_INTEL_DIR
 )
 from ..shared.protocol import (
     BaseEnvelope,
@@ -42,6 +45,7 @@ from ..shared.protocol import (
 from .database import DatabaseManager
 from .tools.storage_vault import StorageVaultTool
 from .tools.pc_operator import PCOperatorTool
+from .tools.personal_intelligence import PersonalIntelligenceEngine
 
 # Setup logging
 logging.basicConfig(
@@ -51,7 +55,7 @@ logging.basicConfig(
 logger = logging.getLogger("PCWorker")
 
 JARVIS_SECRET_KEY = os.getenv("JARVIS_SECRET_KEY", "mixed_jarvis_secret_key_2026")
-RENDER_URL = os.getenv("RENDER_URL", "https://mixed-jarvis-relay.onrender.com").rstrip("/")
+RENDER_URL = os.getenv("RENDER_URL", DEFAULT_RENDER_URL).rstrip("/")
 # Convert HTTP URL to WebSocket URL
 WS_URL = os.getenv("WS_RELAY_URL")
 if not WS_URL:
@@ -72,9 +76,63 @@ class PCWorkerDaemon:
         self.db = DatabaseManager()
         self.storage_vault = StorageVaultTool(self.db)
         self.pc_operator = PCOperatorTool()
+        self.personal_intel = PersonalIntelligenceEngine(self.db)
         self.ws: Optional[websockets.WebSocketClientProtocol] = None
         self.is_running = True
         self.http_client = httpx.AsyncClient(timeout=30.0)
+        self.perform_zero_config_setup()
+
+    def perform_zero_config_setup(self):
+        r"""
+        Zero-config first-run auto-setup:
+        1. Creates all required folders on D:\ (1TB WD Drive) and C:\ (Local Backup).
+        2. Configures Windows Task Scheduler silently so the user never has to manually start Jarvis.
+        """
+        logger.info("Verifying Zero-Config Auto-Setup on host...")
+        
+        directories = [
+            r"D:\JarvisVault",
+            r"D:\JarvisVault\PersonalIntelligence",
+            r"D:\JarvisVault\PersonalIntelligence\UserDossier",
+            r"D:\JarvisVault\PersonalIntelligence\ExtractedKnowledge",
+            r"D:\JarvisVault\PersonalIntelligence\SelfImprovement",
+            r"D:\JarvisVault\All Fixit Version APKs",
+            r"D:\JarvisVault\Downloads",
+            r"D:\JarvisVault\Decompiled",
+            r"C:\JarvisBackup"
+        ]
+        
+        for d in directories:
+            try:
+                if sys.platform != "win32":
+                    safe_path = os.path.join(
+                        os.path.expanduser("~"),
+                        d.replace("D:\\", "JarvisVault/").replace("C:\\", "JarvisBackup/").replace("\\", "/")
+                    )
+                    os.makedirs(safe_path, exist_ok=True)
+                else:
+                    os.makedirs(d, exist_ok=True)
+                    logger.info(f"Verified directory: {d}")
+            except Exception as e:
+                logger.warning(f"Note creating directory {d}: {e}")
+
+        # Windows Task Scheduler Autostart Registration
+        if sys.platform == "win32":
+            try:
+                if getattr(sys, 'frozen', False):
+                    exe_path = sys.executable
+                else:
+                    exe_path = f'"{sys.executable}" "{os.path.abspath(__file__)}"'
+
+                task_name = "MixedJarvisWorker"
+                cmd = f'schtasks /query /tn "{task_name}" >nul 2>&1'
+                if os.system(cmd) != 0:
+                    logger.info(f"Registering Windows Startup Task Scheduler: {task_name}")
+                    create_cmd = f'schtasks /create /tn "{task_name}" /tr "{exe_path}" /sc onlogon /rl highest /f'
+                    os.system(create_cmd)
+                    logger.info("Windows Startup Task registered successfully.")
+            except Exception as e:
+                logger.warning(f"Could not register startup task: {e}")
 
     # =====================================================================
     # TOOL EXECUTION DISPATCHER
@@ -143,6 +201,30 @@ class PCWorkerDaemon:
         elif tool_name == "backup_database":
             backup_path = self.db.perform_backup()
             return {"status": "success", "backup_path": backup_path}
+
+        # 4. Personal Intelligence & Self-Training Tools
+        elif tool_name == "train_on_directory":
+            directory_path = args.get("directory_path", r"D:\JarvisVault")
+            max_files = args.get("max_files", 50)
+            return await asyncio.to_thread(self.personal_intel.train_on_directory, directory_path, max_files)
+
+        elif tool_name == "scan_and_learn_from_file":
+            file_path = args.get("file_path", "")
+            return await asyncio.to_thread(self.personal_intel.scan_and_learn_from_file, file_path)
+
+        elif tool_name == "record_learned_rule":
+            name = args.get("name", "CustomRule")
+            trigger = args.get("trigger", "general")
+            behavior = args.get("behavior", "")
+            category = args.get("category", "general")
+            return await asyncio.to_thread(self.personal_intel.record_learned_rule, name, trigger, behavior, category)
+
+        elif tool_name == "get_personal_intelligence_summary":
+            return await asyncio.to_thread(self.personal_intel.get_personal_intelligence_summary)
+
+        elif tool_name == "read_learned_rules":
+            summary = await asyncio.to_thread(self.personal_intel.get_personal_intelligence_summary)
+            return summary.get("learned_rules", [])
 
         else:
             raise ValueError(f"Unknown PC tool: {tool_name}")
@@ -354,6 +436,39 @@ class PCWorkerDaemon:
         except Exception as e:
             logger.error(f"Error handling message: {e}", exc_info=True)
 
+    async def autonomous_background_learning_loop(self):
+        r"""
+        Periodically trains personal intelligence by reading user files on D:\ and Documents,
+        extracting knowledge dossiers and refining learned rules.
+        """
+        await asyncio.sleep(60)  # Wait 1 minute after worker startup
+        while self.is_running:
+            try:
+                logger.info("Running autonomous background intelligence cycle...")
+                targets = []
+                if sys.platform == "win32":
+                    if os.path.exists(r"D:\JarvisVault"):
+                        targets.append(r"D:\JarvisVault")
+                    user_profile = os.getenv("USERPROFILE")
+                    if user_profile:
+                        docs = os.path.join(user_profile, "Documents")
+                        if os.path.exists(docs):
+                            targets.append(docs)
+                else:
+                    vault_fallback = os.path.join(os.path.expanduser("~"), "JarvisVault")
+                    if os.path.exists(vault_fallback):
+                        targets.append(vault_fallback)
+
+                for target_dir in targets:
+                    logger.info(f"Self-training on directory: {target_dir}")
+                    await asyncio.to_thread(self.personal_intel.train_on_directory, target_dir, max_files=25)
+
+            except Exception as e:
+                logger.warning(f"Note during autonomous background learning cycle: {e}")
+
+            # Run every 30 minutes
+            await asyncio.sleep(1800)
+
     # =====================================================================
     # ENTRYPOINT
     # =====================================================================
@@ -368,7 +483,8 @@ class PCWorkerDaemon:
         await asyncio.gather(
             self.connect_and_listen(),
             self.render_keepalive_loop(),
-            self.database_backup_loop()
+            self.database_backup_loop(),
+            self.autonomous_background_learning_loop()
         )
 
 
