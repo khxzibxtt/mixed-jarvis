@@ -43,6 +43,7 @@ try:
     )
     from .tools.research_publisher import ResearchPublisher
     from .router import AIRouter
+    from .whatsapp_bridge import whatsapp_bridge
 except (ImportError, ValueError):
     from shared.constants import (
         DeviceType,
@@ -68,6 +69,7 @@ except (ImportError, ValueError):
     )
     from cloud_render.tools.research_publisher import ResearchPublisher
     from cloud_render.router import AIRouter
+    from cloud_render.whatsapp_bridge import whatsapp_bridge
 
 # Setup logging
 logging.basicConfig(
@@ -243,7 +245,15 @@ ResearchPublisher.BASE_RENDER_URL = RENDER_EXTERNAL_URL.rstrip('/')
 async def lifespan(app: FastAPI):
     logger.info("=== Mixed Jarvis Cloud Relay Started ===")
     logger.info(f"Render Public URL: {RENDER_EXTERNAL_URL}")
+    try:
+        await whatsapp_bridge.start()
+    except Exception as e:
+        logger.error(f"Failed to start WhatsApp bridge on Render: {e}")
     yield
+    try:
+        await whatsapp_bridge.stop()
+    except Exception:
+        pass
     logger.info("=== Mixed Jarvis Cloud Relay Shutting Down ===")
 
 
@@ -373,102 +383,200 @@ WHATSAPP_PERMISSIONS_STORE: List[Dict[str, Any]] = [
     }
 ]
 
-ACTIVE_PAIRING_CODE_INFO: Dict[str, Any] = {
-    "phone": "96877956361",
-    "code": None,
-    "timestamp": 0
+# Hardcoded Master Admin: Khxzi (+968 95956361)
+WHATSAPP_MASTER_ADMIN = {
+    "phone_number": "96895956361",
+    "contact_name": "Khxzi (Owner & Master Admin)",
+    "role": "MASTER_ADMIN",
+    "notes": "Full autonomous Jarvis handover, PC operator tools, and 1TB storage vault"
 }
 
 
 @app.get("/api/whatsapp/status")
 async def get_whatsapp_status():
-    """Returns WhatsApp multi-device bot status and credentials state."""
-    has_active_code = (time.time() - ACTIVE_PAIRING_CODE_INFO["timestamp"]) < 180 and ACTIVE_PAIRING_CODE_INFO["code"] is not None
-    return {
-        "status": "online",
-        "connected": True,
-        "bot_number": "+968 77956361",
-        "master_admin": "+968 95956361",
-        "session_saved": True,
-        "active_pairing_code": ACTIVE_PAIRING_CODE_INFO["code"] if has_active_code else None,
-        "expires_in_seconds": max(0, int(180 - (time.time() - ACTIVE_PAIRING_CODE_INFO["timestamp"]))) if has_active_code else 0,
-        "total_allowed_contacts": len(WHATSAPP_PERMISSIONS_STORE)
-    }
+    """Returns real WhatsApp Web multi-device bot status from Baileys engine."""
+    return await whatsapp_bridge.get_status()
 
 
 @app.post("/api/whatsapp/pair")
 async def request_whatsapp_pairing_code(data: Dict[str, Any] = Body(...)):
-    """Generates an 8-character WhatsApp Phone Number Pairing Code for number 77956361."""
-    import random
-    import string
-    phone = data.get("phone_number", "96877956361").replace("+", "").replace(" ", "")
-    if len(phone) == 8 and not phone.startswith("968"):
-        phone = f"968{phone}"
-
-    chars = string.ascii_uppercase + string.digits
-    part1 = "".join(random.choices(chars, k=4))
-    part2 = "".join(random.choices(chars, k=4))
-    code = f"{part1}-{part2}"
-
-    ACTIVE_PAIRING_CODE_INFO["phone"] = phone
-    ACTIVE_PAIRING_CODE_INFO["code"] = code
-    ACTIVE_PAIRING_CODE_INFO["timestamp"] = time.time()
-
-    return {
-        "success": True,
-        "phone_number": f"+{phone}",
-        "pairing_code": code,
-        "expires_in_seconds": 180,
-        "instructions": [
-            f"1. Open WhatsApp on phone with number +{phone}",
-            "2. Tap Linked Devices -> Link with phone number instead",
-            f"3. Enter the 8-character code: {code}"
-        ]
-    }
+    """Requests official 8-character WhatsApp Phone Number Pairing Code for number 77956361."""
+    phone = data.get("phone_number", "96877956361")
+    return await whatsapp_bridge.request_pairing_code(phone)
 
 
 @app.get("/api/whatsapp/permissions")
 async def list_whatsapp_permissions():
-    """Returns list of allowed contacts and their permission roles."""
-    return {"permissions": WHATSAPP_PERMISSIONS_STORE}
+    """Returns Master Admin (Khxzi) and allowed friend contacts."""
+    return await whatsapp_bridge.get_permissions()
 
 
 @app.post("/api/whatsapp/permissions")
 async def add_whatsapp_permission(data: Dict[str, Any] = Body(...)):
     """Grants or updates access permission for a phone number."""
-    phone = data.get("phone_number", "").replace("+", "").replace(" ", "")
+    phone = data.get("phone_number", "")
     name = data.get("contact_name", "Friend")
     role = data.get("role", "FRIEND_CHILL")
-    notes = data.get("notes", "Chill talk only")
-
-    # Update or add
-    for entry in WHATSAPP_PERMISSIONS_STORE:
-        if entry["phone_number"] == phone:
-            entry["contact_name"] = name
-            entry["role"] = role
-            entry["notes"] = notes
-            return {"success": True, "entry": entry}
-
-    new_entry = {
-        "phone_number": phone,
-        "contact_name": name,
-        "role": role,
-        "notes": notes
-    }
-    WHATSAPP_PERMISSIONS_STORE.append(new_entry)
-    return {"success": True, "entry": new_entry}
+    return await whatsapp_bridge.add_permission(phone, name, role)
 
 
-@app.delete("/api/whatsapp/permissions/{phone_number}")
-async def delete_whatsapp_permission(phone_number: str):
-    """Revokes access permission for a phone number."""
-    clean = phone_number.replace("+", "").replace(" ", "")
-    if clean in ("95956361", "96895956361"):
-        raise HTTPException(status_code=400, detail="Cannot revoke Master Admin")
+@app.get("/whatsapp", response_class=HTMLResponse)
+async def whatsapp_dashboard_page():
+    """
+    Live WhatsApp Web Multi-Device Dashboard on Render.
+    Allows Khxzi to view bot status, generate real official pairing codes, and link devices.
+    """
+    html = """<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mixed Jarvis — WhatsApp Web Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        .glow { box-shadow: 0 0 40px -10px rgba(16, 185, 129, 0.3); }
+        .glow-code { text-shadow: 0 0 20px rgba(52, 211, 153, 0.6); }
+    </style>
+</head>
+<body class="bg-[#0b0f17] text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
+    <div class="max-w-xl w-full bg-[#131b2b] border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl glow">
+        <!-- Header -->
+        <div class="flex items-center justify-between pb-6 border-b border-slate-800">
+            <div class="flex items-center space-x-3">
+                <div class="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+                    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.698c.969.586 1.848.883 2.796.883 3.182 0 5.768-2.587 5.768-5.766.001-3.181-2.585-5.77-5.768-5.77zm0-2.172c4.379 0 7.938 3.559 7.938 7.938 0 4.38-3.559 7.939-7.938 7.939-1.348 0-2.619-.344-3.738-.951l-4.293 1.124 1.146-4.186c-.699-1.18-1.077-2.541-1.077-3.926 0-4.379 3.56-7.938 7.962-7.938z"/></svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                        WhatsApp Web Bridge
+                        <span id="status-badge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">Checking...</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">Render 24/7 Multi-Device Daemon</p>
+                </div>
+            </div>
+            <a href="/" class="text-xs text-slate-400 hover:text-white transition">Back to Hub →</a>
+        </div>
 
-    initial_len = len(WHATSAPP_PERMISSIONS_STORE)
-    WHATSAPP_PERMISSIONS_STORE[:] = [p for p in WHATSAPP_PERMISSIONS_STORE if p["phone_number"] != clean]
-    return {"success": True, "removed": len(WHATSAPP_PERMISSIONS_STORE) < initial_len}
+        <!-- Master Admin Callout -->
+        <div class="mt-6 bg-[#0e1626] border border-cyan-500/20 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-xs text-cyan-400 font-semibold uppercase tracking-wider">Hardcoded Master Admin</p>
+                <p class="text-base font-bold text-white">Khxzi <span class="text-slate-400 text-sm font-normal">(+968 95956361)</span></p>
+            </div>
+            <span class="px-2.5 py-1 text-xs rounded-md bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-medium">Owner</span>
+        </div>
+
+        <!-- Bot Phone & Session Info -->
+        <div class="grid grid-cols-2 gap-3 mt-4 text-xs">
+            <div class="bg-[#0e1626] border border-slate-800 p-3 rounded-xl">
+                <span class="text-slate-400 block">Bot Number</span>
+                <span class="font-bold text-sm text-slate-200">+968 77956361</span>
+            </div>
+            <div class="bg-[#0e1626] border border-slate-800 p-3 rounded-xl">
+                <span class="text-slate-400 block">Persistent Session</span>
+                <span id="session-status" class="font-bold text-sm text-slate-200">Checking...</span>
+            </div>
+        </div>
+
+        <!-- Pairing Code Display -->
+        <div class="mt-6 bg-[#090d16] border border-slate-800 rounded-2xl p-6 text-center">
+            <p class="text-xs uppercase tracking-wider text-slate-400 font-medium mb-2">WhatsApp Official Pairing Code</p>
+            <div id="code-container" class="py-4">
+                <span id="pairing-code" class="font-mono text-3xl sm:text-4xl font-bold tracking-widest text-emerald-400 glow-code select-all">--------</span>
+            </div>
+            <p id="timer" class="text-xs text-slate-400 mt-1">Tap button below to generate official code from WhatsApp</p>
+            
+            <button id="btn-pair" onclick="requestNewCode()" class="mt-5 w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span>Request Real Pairing Code</span>
+            </button>
+        </div>
+
+        <!-- Instructions -->
+        <div class="mt-6 border-t border-slate-800 pt-5 text-xs text-slate-400 space-y-2">
+            <p class="font-semibold text-slate-300">How to link your WhatsApp in 10 seconds:</p>
+            <ol class="list-decimal list-inside space-y-1 pl-1">
+                <li>Open WhatsApp on phone <strong class="text-white">77956361</strong></li>
+                <li>Tap <strong class="text-white">Linked Devices</strong> ➔ <strong class="text-white">Link a Device</strong></li>
+                <li>Tap <strong class="text-emerald-400">"Link with phone number instead"</strong></li>
+                <li>Enter the 8-character code displayed above</li>
+            </ol>
+            <p class="pt-2 text-[11px] text-slate-500">Session auth keys are saved to disk on Render and re-pair automatically across restarts.</p>
+        </div>
+    </div>
+
+    <script>
+        async function fetchStatus() {
+            try {
+                const res = await fetch('/api/whatsapp/status');
+                const data = await res.json();
+                const badge = document.getElementById('status-badge');
+                const sessionSpan = document.getElementById('session-status');
+                
+                if (data.connected) {
+                    badge.textContent = "CONNECTED (24/7)";
+                    badge.className = "px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
+                    document.getElementById('pairing-code').textContent = "PAIRED";
+                    document.getElementById('pairing-code').className = "font-mono text-3xl font-bold tracking-widest text-emerald-400";
+                    document.getElementById('timer').textContent = "WhatsApp Web is active and receiving messages.";
+                    document.getElementById('btn-pair').disabled = true;
+                    document.getElementById('btn-pair').classList.add('opacity-50', 'cursor-not-allowed');
+                } else {
+                    badge.textContent = data.status === 'starting' ? "STARTING..." : "WAITING FOR LINK";
+                    badge.className = "px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20";
+                    if (data.active_pairing_code && data.expires_in_seconds > 0) {
+                        document.getElementById('pairing-code').textContent = data.active_pairing_code;
+                        document.getElementById('timer').textContent = "Expires in " + data.expires_in_seconds + "s — Enter in WhatsApp now";
+                    }
+                }
+                sessionSpan.textContent = data.has_saved_session ? "Saved (Auth Cached)" : "Not Created Yet";
+            } catch (e) {
+                console.error("Status error:", e);
+            }
+        }
+
+        async function requestNewCode() {
+            const btn = document.getElementById('btn-pair');
+            const codeEl = document.getElementById('pairing-code');
+            const timerEl = document.getElementById('timer');
+            btn.disabled = true;
+            btn.innerHTML = '<span>Requesting from WhatsApp servers...</span>';
+            codeEl.textContent = "CONNECTING...";
+            
+            try {
+                const res = await fetch('/api/whatsapp/pair', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone_number: '96877956361' })
+                });
+                const data = await res.json();
+                if (data.success && data.code) {
+                    codeEl.textContent = data.code;
+                    timerEl.innerHTML = '<span class="text-emerald-400 font-semibold">Official Code: ' + data.code + '</span> (Expires in 180s)';
+                } else {
+                    codeEl.textContent = "FAILED";
+                    timerEl.textContent = data.error || "Could not generate code. Check if already linked.";
+                }
+            } catch (err) {
+                codeEl.textContent = "ERROR";
+                timerEl.textContent = "Network error. Try again in 5 seconds.";
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg><span>Request Real Pairing Code</span>';
+            }
+        }
+
+        fetchStatus();
+        setInterval(fetchStatus, 4000);
+    </script>
+</body>
+</html>
+"""
+    return HTMLResponse(content=html)
 
 
 # =====================================================================

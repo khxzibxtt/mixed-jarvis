@@ -30,3 +30,9 @@ Decompiled/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Node.js & WhatsApp Web Session
+node_modules/
+auth_info_baileys/
+.node/
+allowed_contacts.json
