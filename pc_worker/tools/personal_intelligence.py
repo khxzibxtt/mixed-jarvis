@@ -14,13 +14,39 @@ import re
 from typing import Dict, Any, List, Optional
 from pathlib import Path
 
-from ..database import DatabaseManager
-from ...shared.constants import (
-    VAULT_DIR_PRIMARY,
-    PERSONAL_INTEL_DIR,
-    DEFAULT_OPENROUTER_KEY,
-    FAST_ROUTER_MODEL
-)
+try:
+    from database import DatabaseManager
+except ImportError:
+    try:
+        from pc_worker.database import DatabaseManager
+    except ImportError:
+        try:
+            from mixed_jarvis.pc_worker.database import DatabaseManager
+        except (ImportError, ValueError):
+            from ..database import DatabaseManager
+
+try:
+    from shared.constants import (
+        VAULT_DIR_PRIMARY,
+        PERSONAL_INTEL_DIR,
+        DEFAULT_OPENROUTER_KEY,
+        FAST_ROUTER_MODEL
+    )
+except ImportError:
+    try:
+        from mixed_jarvis.shared.constants import (
+            VAULT_DIR_PRIMARY,
+            PERSONAL_INTEL_DIR,
+            DEFAULT_OPENROUTER_KEY,
+            FAST_ROUTER_MODEL
+        )
+    except (ImportError, ValueError):
+        from ...shared.constants import (
+            VAULT_DIR_PRIMARY,
+            PERSONAL_INTEL_DIR,
+            DEFAULT_OPENROUTER_KEY,
+            FAST_ROUTER_MODEL
+        )
 
 logger = logging.getLogger("PersonalIntelligence")
 

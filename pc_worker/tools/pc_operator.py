@@ -15,11 +15,25 @@ try:
 except ImportError:
     psutil = None
 
-from ...shared.constants import (
-    VAULT_DIR_PRIMARY,
-    STORAGE_DEVICE_WD_1TB,
-    STORAGE_DEVICE_PC_C
-)
+try:
+    from shared.constants import (
+        VAULT_DIR_PRIMARY,
+        STORAGE_DEVICE_WD_1TB,
+        STORAGE_DEVICE_PC_C
+    )
+except ImportError:
+    try:
+        from mixed_jarvis.shared.constants import (
+            VAULT_DIR_PRIMARY,
+            STORAGE_DEVICE_WD_1TB,
+            STORAGE_DEVICE_PC_C
+        )
+    except (ImportError, ValueError):
+        from ...shared.constants import (
+            VAULT_DIR_PRIMARY,
+            STORAGE_DEVICE_WD_1TB,
+            STORAGE_DEVICE_PC_C
+        )
 
 logger = logging.getLogger("PCOperator")
 

@@ -15,12 +15,28 @@ import logging
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 
-from ..shared.constants import (
-    VAULT_DIR_PRIMARY,
-    VAULT_DIR_BACKUP,
-    DB_FILE_PRIMARY,
-    DB_FILE_BACKUP
-)
+try:
+    from shared.constants import (
+        VAULT_DIR_PRIMARY,
+        VAULT_DIR_BACKUP,
+        DB_FILE_PRIMARY,
+        DB_FILE_BACKUP
+    )
+except ImportError:
+    try:
+        from mixed_jarvis.shared.constants import (
+            VAULT_DIR_PRIMARY,
+            VAULT_DIR_BACKUP,
+            DB_FILE_PRIMARY,
+            DB_FILE_BACKUP
+        )
+    except (ImportError, ValueError):
+        from ..shared.constants import (
+            VAULT_DIR_PRIMARY,
+            VAULT_DIR_BACKUP,
+            DB_FILE_PRIMARY,
+            DB_FILE_BACKUP
+        )
 
 logger = logging.getLogger("JarvisDatabase")
 

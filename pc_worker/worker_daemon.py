@@ -17,35 +17,116 @@ from typing import Dict, Any, Optional
 import httpx
 import websockets
 
-from ..shared.constants import (
-    DeviceType,
-    MessageType,
-    DEFAULT_PORT,
-    DEFAULT_KEEP_ALIVE_INTERVAL,
-    HEALTH_PING_INTERVAL_SECONDS,
-    VAULT_DIR_PRIMARY,
-    VAULT_DIR_BACKUP,
-    DB_FILE_PRIMARY,
-    DEFAULT_RENDER_URL,
-    DEFAULT_OPENROUTER_KEY,
-    PERSONAL_INTEL_DIR
-)
-from ..shared.protocol import (
-    BaseEnvelope,
-    AuthPayload,
-    HeartbeatPayload,
-    ToolCallRequestPayload,
-    ToolCallResponsePayload,
-    FileTransferInitPayload,
-    FileTransferChunkPayload,
-    FileTransferAckPayload,
-    FileTransferCompletePayload,
-    PublishedPagePayload
-)
-from .database import DatabaseManager
-from .tools.storage_vault import StorageVaultTool
-from .tools.pc_operator import PCOperatorTool
-from .tools.personal_intelligence import PersonalIntelligenceEngine
+# Ensure execution directory and its parent directories are in sys.path
+_this_dir = os.path.dirname(os.path.abspath(__file__))
+_parent_dir = os.path.abspath(os.path.join(_this_dir, ".."))
+_grandparent_dir = os.path.abspath(os.path.join(_parent_dir, ".."))
+for _p in (_this_dir, _parent_dir, _grandparent_dir):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+try:
+    from shared.constants import (
+        DeviceType,
+        MessageType,
+        DEFAULT_PORT,
+        DEFAULT_KEEP_ALIVE_INTERVAL,
+        HEALTH_PING_INTERVAL_SECONDS,
+        VAULT_DIR_PRIMARY,
+        VAULT_DIR_BACKUP,
+        DB_FILE_PRIMARY,
+        DEFAULT_RENDER_URL,
+        DEFAULT_OPENROUTER_KEY,
+        PERSONAL_INTEL_DIR
+    )
+    from shared.protocol import (
+        BaseEnvelope,
+        AuthPayload,
+        HeartbeatPayload,
+        ToolCallRequestPayload,
+        ToolCallResponsePayload,
+        FileTransferInitPayload,
+        FileTransferChunkPayload,
+        FileTransferAckPayload,
+        FileTransferCompletePayload,
+        PublishedPagePayload
+    )
+except ImportError:
+    try:
+        from mixed_jarvis.shared.constants import (
+            DeviceType,
+            MessageType,
+            DEFAULT_PORT,
+            DEFAULT_KEEP_ALIVE_INTERVAL,
+            HEALTH_PING_INTERVAL_SECONDS,
+            VAULT_DIR_PRIMARY,
+            VAULT_DIR_BACKUP,
+            DB_FILE_PRIMARY,
+            DEFAULT_RENDER_URL,
+            DEFAULT_OPENROUTER_KEY,
+            PERSONAL_INTEL_DIR
+        )
+        from mixed_jarvis.shared.protocol import (
+            BaseEnvelope,
+            AuthPayload,
+            HeartbeatPayload,
+            ToolCallRequestPayload,
+            ToolCallResponsePayload,
+            FileTransferInitPayload,
+            FileTransferChunkPayload,
+            FileTransferAckPayload,
+            FileTransferCompletePayload,
+            PublishedPagePayload
+        )
+    except (ImportError, ValueError):
+        from ..shared.constants import (
+            DeviceType,
+            MessageType,
+            DEFAULT_PORT,
+            DEFAULT_KEEP_ALIVE_INTERVAL,
+            HEALTH_PING_INTERVAL_SECONDS,
+            VAULT_DIR_PRIMARY,
+            VAULT_DIR_BACKUP,
+            DB_FILE_PRIMARY,
+            DEFAULT_RENDER_URL,
+            DEFAULT_OPENROUTER_KEY,
+            PERSONAL_INTEL_DIR
+        )
+        from ..shared.protocol import (
+            BaseEnvelope,
+            AuthPayload,
+            HeartbeatPayload,
+            ToolCallRequestPayload,
+            ToolCallResponsePayload,
+            FileTransferInitPayload,
+            FileTransferChunkPayload,
+            FileTransferAckPayload,
+            FileTransferCompletePayload,
+            PublishedPagePayload
+        )
+
+try:
+    from database import DatabaseManager
+    from tools.storage_vault import StorageVaultTool
+    from tools.pc_operator import PCOperatorTool
+    from tools.personal_intelligence import PersonalIntelligenceEngine
+except ImportError:
+    try:
+        from pc_worker.database import DatabaseManager
+        from pc_worker.tools.storage_vault import StorageVaultTool
+        from pc_worker.tools.pc_operator import PCOperatorTool
+        from pc_worker.tools.personal_intelligence import PersonalIntelligenceEngine
+    except ImportError:
+        try:
+            from mixed_jarvis.pc_worker.database import DatabaseManager
+            from mixed_jarvis.pc_worker.tools.storage_vault import StorageVaultTool
+            from mixed_jarvis.pc_worker.tools.pc_operator import PCOperatorTool
+            from mixed_jarvis.pc_worker.tools.personal_intelligence import PersonalIntelligenceEngine
+        except (ImportError, ValueError):
+            from .database import DatabaseManager
+            from .tools.storage_vault import StorageVaultTool
+            from .tools.pc_operator import PCOperatorTool
+            from .tools.personal_intelligence import PersonalIntelligenceEngine
 
 # Setup logging
 logging.basicConfig(

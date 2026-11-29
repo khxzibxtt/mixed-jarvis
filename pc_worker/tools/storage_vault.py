@@ -17,15 +17,45 @@ import subprocess
 from typing import Dict, Any, List, Optional, Tuple
 from pathlib import Path
 
-from ..database import DatabaseManager
-from ...shared.constants import (
-    VAULT_DIR_PRIMARY,
-    FIXIT_APKS_VAULT_DIR,
-    STORAGE_DEVICE_PHONE,
-    STORAGE_DEVICE_PC_C,
-    STORAGE_DEVICE_WD_1TB,
-    DEFAULT_CHUNK_SIZE
-)
+try:
+    from database import DatabaseManager
+except ImportError:
+    try:
+        from pc_worker.database import DatabaseManager
+    except ImportError:
+        try:
+            from mixed_jarvis.pc_worker.database import DatabaseManager
+        except (ImportError, ValueError):
+            from ..database import DatabaseManager
+
+try:
+    from shared.constants import (
+        VAULT_DIR_PRIMARY,
+        FIXIT_APKS_VAULT_DIR,
+        STORAGE_DEVICE_PHONE,
+        STORAGE_DEVICE_PC_C,
+        STORAGE_DEVICE_WD_1TB,
+        DEFAULT_CHUNK_SIZE
+    )
+except ImportError:
+    try:
+        from mixed_jarvis.shared.constants import (
+            VAULT_DIR_PRIMARY,
+            FIXIT_APKS_VAULT_DIR,
+            STORAGE_DEVICE_PHONE,
+            STORAGE_DEVICE_PC_C,
+            STORAGE_DEVICE_WD_1TB,
+            DEFAULT_CHUNK_SIZE
+        )
+    except (ImportError, ValueError):
+        from ...shared.constants import (
+            VAULT_DIR_PRIMARY,
+            FIXIT_APKS_VAULT_DIR,
+            STORAGE_DEVICE_PHONE,
+            STORAGE_DEVICE_PC_C,
+            STORAGE_DEVICE_WD_1TB,
+            DEFAULT_CHUNK_SIZE
+        )
 
 logger = logging.getLogger("StorageVault")
 

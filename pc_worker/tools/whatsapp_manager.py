@@ -20,16 +20,48 @@ import asyncio
 from typing import Dict, Any, List, Optional
 from pathlib import Path
 
-from ...shared.constants import (
-    DEFAULT_WHATSAPP_BOT_NUMBER,
-    MASTER_ADMIN_PHONE,
-    DEFAULT_WHATSAPP_SESSION_DIR,
-    WHATSAPP_ROLES,
-    VAULT_DIR_PRIMARY,
-    DEFAULT_OPENROUTER_KEY,
-    FAST_ROUTER_MODEL
-)
-from ..database import DatabaseManager
+try:
+    from shared.constants import (
+        DEFAULT_WHATSAPP_BOT_NUMBER,
+        MASTER_ADMIN_PHONE,
+        DEFAULT_WHATSAPP_SESSION_DIR,
+        WHATSAPP_ROLES,
+        VAULT_DIR_PRIMARY,
+        DEFAULT_OPENROUTER_KEY,
+        FAST_ROUTER_MODEL
+    )
+except ImportError:
+    try:
+        from mixed_jarvis.shared.constants import (
+            DEFAULT_WHATSAPP_BOT_NUMBER,
+            MASTER_ADMIN_PHONE,
+            DEFAULT_WHATSAPP_SESSION_DIR,
+            WHATSAPP_ROLES,
+            VAULT_DIR_PRIMARY,
+            DEFAULT_OPENROUTER_KEY,
+            FAST_ROUTER_MODEL
+        )
+    except (ImportError, ValueError):
+        from ...shared.constants import (
+            DEFAULT_WHATSAPP_BOT_NUMBER,
+            MASTER_ADMIN_PHONE,
+            DEFAULT_WHATSAPP_SESSION_DIR,
+            WHATSAPP_ROLES,
+            VAULT_DIR_PRIMARY,
+            DEFAULT_OPENROUTER_KEY,
+            FAST_ROUTER_MODEL
+        )
+
+try:
+    from database import DatabaseManager
+except ImportError:
+    try:
+        from pc_worker.database import DatabaseManager
+    except ImportError:
+        try:
+            from mixed_jarvis.pc_worker.database import DatabaseManager
+        except (ImportError, ValueError):
+            from ..database import DatabaseManager
 
 logger = logging.getLogger("WhatsAppManager")
 
