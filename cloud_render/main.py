@@ -263,6 +263,7 @@ app = FastAPI(
     title="Mixed Jarvis Cloud Relay",
     description="Stateless 24/7 AI Router, Communication Switchboard & Dynamic Web Page Host",
     version="2.0.0",
+    docs_url="/swagger",
     lifespan=lifespan
 )
 
