@@ -47,6 +47,8 @@ a = Analysis(
         'pc_worker.tools.storage_vault',
         'pc_worker.tools.pc_operator',
         'pc_worker.tools.personal_intelligence',
+        'dashboard',
+        'pc_worker.dashboard',
         'mixed_jarvis',
         'mixed_jarvis.shared',
         'mixed_jarvis.shared.constants',

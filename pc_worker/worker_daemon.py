@@ -224,6 +224,17 @@ class PCWorkerDaemon:
         self.http_client = httpx.AsyncClient(timeout=30.0)
         self.perform_zero_config_setup()
 
+        # Start Local PC Web Dashboard GUI on port 7890 (auto-opens in browser)
+        try:
+            try:
+                from dashboard import start_pc_dashboard_server
+            except (ImportError, ModuleNotFoundError):
+                from pc_worker.dashboard import start_pc_dashboard_server
+            self.dashboard_server = start_pc_dashboard_server(self, port=7890, auto_open=True)
+        except Exception as e:
+            logger.warning(f"Could not start local PC dashboard: {e}")
+            self.dashboard_server = None
+
     def perform_zero_config_setup(self):
         r"""
         Zero-config first-run auto-setup:

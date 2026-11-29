@@ -14,7 +14,7 @@ from typing import Dict, Any, Optional, List
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request, Response, Header, Body
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
@@ -44,6 +44,7 @@ try:
     from .tools.research_publisher import ResearchPublisher
     from .router import AIRouter
     from .whatsapp_bridge import whatsapp_bridge
+    from .web_portal import render_master_portal_html, render_legal_docs_portal_html
 except (ImportError, ValueError):
     from shared.constants import (
         DeviceType,
@@ -70,6 +71,7 @@ except (ImportError, ValueError):
     from cloud_render.tools.research_publisher import ResearchPublisher
     from cloud_render.router import AIRouter
     from cloud_render.whatsapp_bridge import whatsapp_bridge
+    from cloud_render.web_portal import render_master_portal_html, render_legal_docs_portal_html
 
 # Setup logging
 logging.basicConfig(
@@ -277,16 +279,75 @@ app.add_middleware(
 # REST ENDPOINTS
 # =====================================================================
 
-@app.get("/")
-async def root():
-    return {
-        "system": "Mixed Jarvis Cloud Relay",
-        "status": "online",
-        "pc_worker_online": hub.is_pc_online(),
-        "android_clients_connected": len(hub.android_clients),
-        "health_check": "/health",
-        "docs": "/docs"
+DOWNLOADS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "downloads")
+os.makedirs(DOWNLOADS_DIR, exist_ok=True)
+
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/vault", response_class=HTMLResponse)
+@app.get("/dashboard", response_class=HTMLResponse)
+async def serve_master_portal():
+    """
+    Renders the Master Web Vault Dashboard.
+    Provides complete web access to Phone, PC C: Drive, and 1TB WD Drive.
+    """
+    return HTMLResponse(content=render_master_portal_html(
+        pc_online=hub.is_pc_online(),
+        phone_online=len(hub.android_clients) > 0,
+        external_url=RENDER_EXTERNAL_URL
+    ))
+
+
+@app.get("/docs", response_class=HTMLResponse)
+@app.get("/legal", response_class=HTMLResponse)
+@app.get("/documents", response_class=HTMLResponse)
+async def serve_legal_portal(tab: str = "report"):
+    """
+    Renders the dedicated Legal Documents, Academic Report, and Compliance Hub.
+    """
+    return HTMLResponse(content=render_legal_docs_portal_html(active_tab=tab))
+
+
+@app.get("/docs/{slug}", response_class=HTMLResponse)
+async def serve_legal_doc_page(slug: str):
+    """Direct route for individual legal documents."""
+    tab_map = {
+        "report": "report",
+        "whitepaper": "report",
+        "mociip": "mociip",
+        "cr": "mociip",
+        "commercial-registration": "mociip",
+        "contractor": "contractor",
+        "contractor-terms": "contractor",
+        "terms": "contractor",
+        "install": "apps",
+        "apps": "apps",
+        "apks": "apps"
     }
+    tab = tab_map.get(slug.lower(), "report")
+    return HTMLResponse(content=render_legal_docs_portal_html(active_tab=tab))
+
+
+@app.get("/downloads/{filename}")
+async def serve_download_file(filename: str):
+    """Serves downloadable PDFs, APKs, videos, and raw data files."""
+    file_path = os.path.join(DOWNLOADS_DIR, filename)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="File not found")
+
+    media_type = "application/octet-stream"
+    if filename.endswith(".pdf"):
+        media_type = "application/pdf"
+    elif filename.endswith(".apk"):
+        media_type = "application/vnd.android.package-archive"
+    elif filename.endswith(".mp4"):
+        media_type = "video/mp4"
+    elif filename.endswith(".html"):
+        media_type = "text/html"
+    elif filename.endswith(".json"):
+        media_type = "application/json"
+
+    return FileResponse(file_path, media_type=media_type, filename=filename)
 
 
 @app.get("/health")

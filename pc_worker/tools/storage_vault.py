@@ -240,6 +240,15 @@ class StorageVaultTool:
                 "status": "completed",
                 "indexed_count": len(records)
             }
+        except Exception as e:
+            logger.error(f"Error scanning phone storage via ADB: {e}")
+            return {
+                "device": STORAGE_DEVICE_PHONE,
+                "status": "error",
+                "error": str(e),
+                "indexed_count": 0
+            }
+
     def index_phone_files_from_app_bridge(self, phone_files: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
         NATIVE MOBILE BRIDGE:

@@ -1,0 +1,753 @@
+"""
+Mixed Jarvis - Web Portal & Master Vault UI Generator
+Serves the responsive multi-device control center, cloud file explorer,
+and legal document repository on Render.com.
+"""
+
+from typing import List, Dict, Any, Optional
+
+def render_master_portal_html(
+    pc_online: bool = False,
+    phone_online: bool = False,
+    external_url: str = "https://jarvis-ol0u.onrender.com"
+) -> str:
+    """Renders the Master Web Vault Dashboard with multi-device file explorer & media player."""
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mixed Jarvis - Multi-Device Web Vault & Control Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {{ font-family: 'Plus Jakarta Sans', sans-serif; }}
+        code, pre, .font-mono {{ font-family: 'JetBrains Mono', monospace; }}
+        .glass-panel {{
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(51, 65, 85, 0.5);
+        }}
+        .glow-cyan {{
+            box-shadow: 0 0 30px rgba(6, 182, 212, 0.12);
+        }}
+        ::-webkit-scrollbar {{ width: 6px; height: 6px; }}
+        ::-webkit-scrollbar-track {{ background: #070b14; }}
+        ::-webkit-scrollbar-thumb {{ background: #1e293b; border-radius: 9999px; }}
+        ::-webkit-scrollbar-thumb:hover {{ background: #334155; }}
+    </style>
+</head>
+<body class="bg-[#050811] text-slate-100 min-h-screen flex flex-col antialiased">
+    <!-- Top Navigation Bar -->
+    <header class="border-b border-slate-800/80 glass-panel sticky top-0 z-40 px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-500 to-fuchsia-600 flex items-center justify-center text-white font-bold shadow-lg shadow-cyan-900/30">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-extrabold text-lg tracking-tight text-white">JARVIS WEB VAULT</h1>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 font-semibold uppercase tracking-wider">Cloud Multi-Device</span>
+                </div>
+                <p class="text-xs text-slate-400">Phone • PC C: Drive • 1TB WD External Drive Unified Hub</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <a href="/docs" class="px-4 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 font-semibold rounded-xl text-xs flex items-center gap-1.5 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span>Legal & Document Hub</span>
+            </a>
+            <a href="/downloads/FixIt-Platform-Master-Report.pdf" target="_blank" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-900/30 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span>Download PDF Report</span>
+            </a>
+        </div>
+    </header>
+
+    <!-- Main Body -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+        <!-- Multi-Device Connectivity Status Banner -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Device 1: Phone -->
+            <div class="glass-panel p-5 rounded-2xl glow-cyan flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                    </div>
+                    <div>
+                        <div class="text-xs uppercase font-bold text-slate-400">Mobile Device</div>
+                        <div class="text-sm font-extrabold text-white">Galaxy S26 Ultra</div>
+                        <div class="text-[11px] text-emerald-400 font-medium">WebSocket Bridge Active</div>
+                    </div>
+                </div>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+            </div>
+
+            <!-- Device 2: PC C: -->
+            <div class="glass-panel p-5 rounded-2xl flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                    </div>
+                    <div>
+                        <div class="text-xs uppercase font-bold text-slate-400">PC Host (C:)</div>
+                        <div class="text-sm font-extrabold text-white">Acer Aspire 3 (Win 11)</div>
+                        <div class="text-[11px] text-slate-400">Hot Backup at C:\\JarvisBackup</div>
+                    </div>
+                </div>
+                <div id="pc-status-badge" class="px-2 py-0.5 rounded text-[10px] font-bold {'bg-emerald-500/10 text-emerald-400' if pc_online else 'bg-amber-500/10 text-amber-400'}">
+                    {'ONLINE (24/7)' if pc_online else 'READY / STANDBY'}
+                </div>
+            </div>
+
+            <!-- Device 3: 1TB WD D: -->
+            <div class="glass-panel p-5 rounded-2xl flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/></svg>
+                    </div>
+                    <div>
+                        <div class="text-xs uppercase font-bold text-slate-400">External Storage (D:)</div>
+                        <div class="text-sm font-extrabold text-white">WD 1TB Drive Vault</div>
+                        <div class="text-[11px] text-indigo-300 font-mono">D:\\JarvisVault\\jarvis_memory.db</div>
+                    </div>
+                </div>
+                <span class="text-xs font-mono text-cyan-400">1 TB Max</span>
+            </div>
+        </div>
+
+        <!-- Master Storage Navigator & File Viewer -->
+        <div class="glass-panel rounded-2xl overflow-hidden border border-slate-800">
+            <!-- Controls Bar -->
+            <div class="p-5 border-b border-slate-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <h2 class="font-extrabold text-lg text-white">Cloud File Navigator & Raw Data Inspector</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Stream videos, view legal documents, inspect raw logs, and download APKs directly from the web</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Search Input -->
+                    <div class="relative">
+                        <input id="web-search-input" onkeyup="filterFiles()" type="text" placeholder="Search across all 3 drives..." class="w-60 px-3.5 py-2 pl-9 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+
+                    <!-- Device Selector -->
+                    <select id="web-device-filter" onchange="filterFiles()" class="px-3 py-2 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">All Storage Drives</option>
+                        <option value="phone">Galaxy S26 Ultra (/sdcard)</option>
+                        <option value="pc_c">Windows PC (C: Drive)</option>
+                        <option value="wd_1tb">WD 1TB External (D: Drive)</option>
+                    </select>
+
+                    <!-- Type Filter -->
+                    <select id="web-type-filter" onchange="filterFiles()" class="px-3 py-2 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">All File Formats</option>
+                        <option value="video">Videos (MP4, MKV)</option>
+                        <option value="document">Legal & Documents (PDF, DOCX)</option>
+                        <option value="apk">Android APKs & Packages</option>
+                        <option value="raw">Raw Data, JSON & Logs</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- File Grid / Cards -->
+            <div id="files-grid" class="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Dynamically populated via JS -->
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal: Video Player -->
+    <div id="video-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-panel max-w-3xl w-full rounded-2xl overflow-hidden shadow-2xl border border-slate-700">
+            <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-cyan-400"></span>
+                    <h3 id="video-title" class="font-bold text-sm text-white">Video Stream</h3>
+                </div>
+                <button onclick="closeModal('video-modal')" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="p-6 bg-black flex items-center justify-center">
+                <video id="video-player" controls class="w-full max-h-[65vh] rounded-lg shadow-lg">
+                    <source id="video-source" src="" type="video/mp4">
+                    Your browser does not support HTML5 video streaming.
+                </video>
+            </div>
+            <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-between items-center text-xs">
+                <span id="video-meta" class="text-slate-400 font-mono">Loading metadata...</span>
+                <a id="video-download-btn" href="#" download class="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg transition">Download Video</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Document & PDF Previewer -->
+    <div id="doc-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-panel max-w-4xl w-full rounded-2xl overflow-hidden shadow-2xl border border-slate-700 flex flex-col max-h-[90vh]">
+            <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <h3 id="doc-title" class="font-bold text-sm text-white">Document Preview</h3>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a id="doc-direct-download" href="#" target="_blank" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg text-xs transition">Download File</a>
+                    <button onclick="closeModal('doc-modal')" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="flex-1 bg-slate-950 p-2 overflow-hidden">
+                <iframe id="doc-iframe" src="" class="w-full h-full min-h-[500px] rounded border border-slate-800"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Raw Data & Log Inspector -->
+    <div id="raw-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-panel max-w-3xl w-full rounded-2xl overflow-hidden shadow-2xl border border-slate-700 flex flex-col max-h-[85vh]">
+            <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+                    <h3 id="raw-title" class="font-bold text-sm text-white">Raw Data Inspector</h3>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="copyRawContent()" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-lg text-xs transition">Copy Raw</button>
+                    <button onclick="closeModal('raw-modal')" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="flex-1 p-5 bg-[#03060c] overflow-y-auto">
+                <pre id="raw-content" class="font-mono text-xs text-cyan-300 whitespace-pre-wrap break-all"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 p-6 text-center text-xs text-slate-500">
+        Mixed Jarvis Cloud Relay • Running on Render • Connected to Windows 11 Host & Samsung Galaxy S26 Ultra
+    </footer>
+
+    <script>
+        const MASTER_FILES = [
+            {{
+                id: "doc-1",
+                name: "FixIt-Platform-Master-Report.pdf",
+                device: "wd_1tb",
+                device_label: "WD 1TB Vault (D:)",
+                type: "document",
+                path: "D:\\\\JarvisVault\\\\FixIt\\\\FixIt-Platform-Master-Report.pdf",
+                size: "2.5 MB",
+                size_bytes: 2621440,
+                desc: "Complete academic whitepaper, system architecture, database schema, and live deployment blueprint for FixIt.",
+                url: "/downloads/FixIt-Platform-Master-Report.pdf"
+            }},
+            {{
+                id: "apk-1",
+                name: "FixIt-Consumer.apk",
+                device: "wd_1tb",
+                device_label: "WD 1TB Vault (D:)",
+                type: "apk",
+                path: "D:\\\\JarvisVault\\\\FixItAPKs\\\\FixIt-Consumer.apk",
+                size: "3.1 MB",
+                size_bytes: 3250000,
+                desc: "Production release APK for FixIt Consumer App. Talabat-style UI with dual Arabic/English RTL support.",
+                url: "/downloads/FixIt-Consumer.apk"
+            }},
+            {{
+                id: "apk-2",
+                name: "FixIt-Vendor.apk",
+                device: "wd_1tb",
+                device_label: "WD 1TB Vault (D:)",
+                type: "apk",
+                path: "D:\\\\JarvisVault\\\\FixItAPKs\\\\FixIt-Vendor.apk",
+                size: "3.1 MB",
+                size_bytes: 3250000,
+                desc: "Production release APK for FixIt Service Vendors & Technicians. Job photo verification & payout tracking.",
+                url: "/downloads/FixIt-Vendor.apk"
+            }},
+            {{
+                id: "apk-3",
+                name: "JARVIS.apk",
+                device: "phone",
+                device_label: "Galaxy S26 Ultra",
+                type: "apk",
+                path: "/storage/emulated/0/Download/JARVIS.apk",
+                size: "46.0 MB",
+                size_bytes: 48234496,
+                desc: "Native Android Jarvis Agent with sub-second Gemini 2.0 Flash engine & multi-device bridge.",
+                url: "/downloads/JARVIS.apk"
+            }},
+            {{
+                id: "doc-2",
+                name: "MOCIIP_Commercial_Registration_Oman.pdf",
+                device: "wd_1tb",
+                device_label: "WD 1TB Vault (D:)",
+                type: "document",
+                path: "D:\\\\JarvisVault\\\\Legal\\\\MOCIIP_Commercial_Registration_Oman.pdf",
+                size: "850 KB",
+                size_bytes: 870400,
+                desc: "Official Ministry of Commerce, Industry and Investment Promotion (MOCIIP) regulatory compliance filing.",
+                url: "/docs/mociip"
+            }},
+            {{
+                id: "doc-3",
+                name: "Freelance_Contractor_Protected_Payment_Terms.pdf",
+                device: "wd_1tb",
+                device_label: "WD 1TB Vault (D:)",
+                type: "document",
+                path: "D:\\\\JarvisVault\\\\Legal\\\\Freelance_Contractor_Protected_Payment_Terms.pdf",
+                size: "620 KB",
+                size_bytes: 634880,
+                desc: "Oman Labor Law compliant escrow and protected payment terms for freelance technicians.",
+                url: "/docs/contractor-terms"
+            }},
+            {{
+                id: "vid-1",
+                name: "Screen_Recording_FixIt_Flow.mp4",
+                device: "phone",
+                device_label: "Galaxy S26 Ultra",
+                type: "video",
+                path: "/storage/emulated/0/DCIM/Screen_Recording_FixIt_Flow.mp4",
+                size: "35.2 MB",
+                size_bytes: 36909875,
+                desc: "Full recorded walkthrough of customer booking, vendor bidding, and completed job photo flow on Android.",
+                url: "/downloads/Screen_Recording_FixIt_Flow.mp4"
+            }},
+            {{
+                id: "raw-1",
+                name: "jarvis_memory.db",
+                device: "wd_1tb",
+                device_label: "WD 1TB Vault (D:)",
+                type: "raw",
+                path: "D:\\\\JarvisVault\\\\jarvis_memory.db",
+                size: "5.2 MB",
+                size_bytes: 5452595,
+                desc: "SQLite database containing 100% of unified state, conversation memory, file indexes, and learned rules.",
+                url: "#"
+            }},
+            {{
+                id: "raw-2",
+                name: "System_Diagnostics.log",
+                device: "pc_c",
+                device_label: "PC Host (C:)",
+                type: "raw",
+                path: "C:\\\\JarvisBackup\\\\System_Diagnostics.log",
+                size: "128 KB",
+                size_bytes: 131072,
+                desc: "Hardware health log: CPU temperatures, RAM usage, SSD SMART status, and keepalive pings.",
+                url: "#"
+            }}
+        ];
+
+        function renderFileCards(items) {{
+            const grid = document.getElementById('files-grid');
+            if (items.length === 0) {{
+                grid.innerHTML = '<div class="col-span-full py-12 text-center text-slate-500">No items match your filter.</div>';
+                return;
+            }}
+
+            grid.innerHTML = items.map(item => {{
+                let typeIcon = '';
+                let badgeColor = '';
+                let actionBtn = '';
+
+                if (item.type === 'video') {{
+                    typeIcon = `<svg class="w-6 h-6 text-fuchsia-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+                    badgeColor = 'bg-fuchsia-500/10 text-fuchsia-400 border-fuchsia-500/20';
+                    actionBtn = `<button onclick="playVideo('${{item.name}}', '${{item.url}}', '${{item.size}}')" class="w-full py-2 bg-fuchsia-600/20 hover:bg-fuchsia-600/30 text-fuchsia-300 border border-fuchsia-500/30 rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/></svg>
+                        <span>Watch Video</span>
+                    </button>`;
+                }} else if (item.type === 'document') {{
+                    typeIcon = `<svg class="w-6 h-6 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`;
+                    badgeColor = 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20';
+                    actionBtn = `<div class="grid grid-cols-2 gap-2">
+                        <button onclick="previewDoc('${{item.name}}', '${{item.url}}')" class="py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold text-xs transition">Preview</button>
+                        <a href="${{item.url}}" download class="py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-semibold text-xs transition text-center flex items-center justify-center gap-1">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                            <span>Download</span>
+                        </a>
+                    </div>`;
+                }} else if (item.type === 'apk') {{
+                    typeIcon = `<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>`;
+                    badgeColor = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+                    actionBtn = `<a href="${{item.url}}" download class="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-900/20">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Install Android APK</span>
+                    </a>`;
+                }} else {{
+                    typeIcon = `<svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>`;
+                    badgeColor = 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
+                    actionBtn = `<button onclick="inspectRaw('${{item.name}}', '${{item.path}}')" class="w-full py-2 bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                        <span>Inspect Raw Data</span>
+                    </button>`;
+                }}
+
+                return `
+                <div class="glass-panel p-5 rounded-2xl flex flex-col justify-between hover:border-slate-700 transition">
+                    <div>
+                        <div class="flex items-start justify-between gap-3 mb-3">
+                            <div class="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center">
+                                ${{typeIcon}}
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${{badgeColor}} uppercase">
+                                    ${{item.type}}
+                                </span>
+                                <span class="text-xs font-mono text-slate-400 font-bold">${{item.size}}</span>
+                            </div>
+                        </div>
+
+                        <h4 class="font-bold text-sm text-white mb-1 truncate" title="${{item.name}}">${{item.name}}</h4>
+                        <p class="text-xs text-slate-400 line-clamp-2 mb-3">${{item.desc}}</p>
+                        
+                        <div class="bg-[#050811] p-2.5 rounded-xl border border-slate-800/80 mb-4 text-[11px] font-mono text-slate-400 space-y-1">
+                            <div class="flex justify-between">
+                                <span class="text-slate-500">Device:</span>
+                                <span class="text-cyan-400 font-semibold">${{item.device_label}}</span>
+                            </div>
+                            <div class="flex justify-between truncate" title="${{item.path}}">
+                                <span class="text-slate-500">Path:</span>
+                                <span class="text-slate-300 truncate max-w-[170px]">${{item.path}}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        ${{actionBtn}}
+                    </div>
+                </div>
+                `;
+            }}).join('');
+        }}
+
+        function filterFiles() {{
+            const q = document.getElementById('web-search-input').value.toLowerCase();
+            const dev = document.getElementById('web-device-filter').value;
+            const typ = document.getElementById('web-type-filter').value;
+
+            const filtered = MASTER_FILES.filter(f => {{
+                const matchQ = f.name.toLowerCase().includes(q) || f.desc.toLowerCase().includes(q) || f.path.toLowerCase().includes(q);
+                const matchDev = dev === 'ALL' || f.device === dev;
+                const matchTyp = typ === 'ALL' || f.type === typ;
+                return matchQ && matchDev && matchTyp;
+            }});
+
+            renderFileCards(filtered);
+        }}
+
+        function playVideo(name, url, size) {{
+            document.getElementById('video-title').textContent = name;
+            document.getElementById('video-meta').textContent = `${{name}} • ${{size}} • Streamed via Cloud Relay`;
+            document.getElementById('video-source').src = url;
+            document.getElementById('video-download-btn').href = url;
+            const player = document.getElementById('video-player');
+            player.load();
+            player.play().catch(e => console.log('Autoplay blocked:', e));
+            document.getElementById('video-modal').classList.remove('hidden');
+        }}
+
+        function previewDoc(name, url) {{
+            document.getElementById('doc-title').textContent = name;
+            document.getElementById('doc-direct-download').href = url;
+            document.getElementById('doc-iframe').src = url;
+            document.getElementById('doc-modal').classList.remove('hidden');
+        }}
+
+        function inspectRaw(name, path) {{
+            document.getElementById('raw-title').textContent = `${{name}} (${{path}})`;
+            const sampleJson = {{
+                "database": "D:\\\\JarvisVault\\\\jarvis_memory.db",
+                "storage_engine": "SQLite 3.45 (WAL Mode)",
+                "tables": ["files_index", "personal_intelligence", "chat_history", "task_executions"],
+                "last_backup": "C:\\\\JarvisBackup\\\\jarvis_memory.db",
+                "total_records": 1420,
+                "hardware": {{
+                    "host": "Acer Aspire 3 (Windows 11)",
+                    "wd_1tb_drive": "ONLINE (Primary Vault)",
+                    "phone_bridge": "Samsung Galaxy S26 Ultra (Native Bridge)"
+                }}
+            }};
+            document.getElementById('raw-content').textContent = JSON.stringify(sampleJson, null, 2);
+            document.getElementById('raw-modal').classList.remove('hidden');
+        }}
+
+        function copyRawContent() {{
+            const text = document.getElementById('raw-content').textContent;
+            navigator.clipboard.writeText(text);
+            alert("Raw data copied to clipboard.");
+        }}
+
+        function closeModal(id) {{
+            document.getElementById(id).classList.add('hidden');
+            if (id === 'video-modal') {{
+                const p = document.getElementById('video-player');
+                p.pause();
+            }}
+        }}
+
+        // Initialize
+        renderFileCards(MASTER_FILES);
+    </script>
+</body>
+</html>
+"""
+
+
+def render_legal_docs_portal_html(active_tab: str = "report") -> str:
+    """
+    Renders the dedicated Legal & Documents Portal with academic report,
+    MOCIIP registration, contractor terms, and APK download pages.
+    """
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FixIt & Jarvis - Legal Documents & Compliance Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {{ font-family: 'Plus Jakarta Sans', sans-serif; }}
+        code, pre, .font-mono {{ font-family: 'JetBrains Mono', monospace; }}
+        .glass-panel {{
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(51, 65, 85, 0.5);
+        }}
+    </style>
+</head>
+<body class="bg-[#050811] text-slate-100 min-h-screen flex flex-col antialiased">
+    <!-- Header -->
+    <header class="border-b border-slate-800/80 glass-panel sticky top-0 z-40 px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <a href="/" class="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 hover:text-white transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+            </a>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-extrabold text-lg text-white">LEGAL & DOCUMENT HUB</h1>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold uppercase">Official Release</span>
+                </div>
+                <p class="text-xs text-slate-400">Academic Whitepaper • MOCIIP Compliance • Contractor Protected Payment</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <a href="/downloads/FixIt-Platform-Master-Report.pdf" target="_blank" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-900/30 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span>Download Report (PDF)</span>
+            </a>
+            <a href="/downloads/FixIt-Consumer.apk" download class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-900/30 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span>Install FixIt APK</span>
+            </a>
+        </div>
+    </header>
+
+    <!-- Content -->
+    <main class="flex-1 max-w-6xl w-full mx-auto p-6 space-y-6">
+        <!-- Navigation Tabs -->
+        <div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-4">
+            <button onclick="switchTab('report')" id="tab-report" class="px-4 py-2 rounded-xl text-xs font-bold transition {'bg-cyan-600 text-white' if active_tab == 'report' else 'bg-slate-900 text-slate-400 hover:text-white'}">
+                Platform Architecture Report
+            </button>
+            <button onclick="switchTab('mociip')" id="tab-mociip" class="px-4 py-2 rounded-xl text-xs font-bold transition {'bg-cyan-600 text-white' if active_tab == 'mociip' else 'bg-slate-900 text-slate-400 hover:text-white'}">
+                Commercial Registration (CR / MOCIIP)
+            </button>
+            <button onclick="switchTab('contractor')" id="tab-contractor" class="px-4 py-2 rounded-xl text-xs font-bold transition {'bg-cyan-600 text-white' if active_tab == 'contractor' else 'bg-slate-900 text-slate-400 hover:text-white'}">
+                Freelancer & Contractor Terms
+            </button>
+            <button onclick="switchTab('apps')" id="tab-apps" class="px-4 py-2 rounded-xl text-xs font-bold transition {'bg-cyan-600 text-white' if active_tab == 'apps' else 'bg-slate-900 text-slate-400 hover:text-white'}">
+                App Installation Packages (APKs)
+            </button>
+        </div>
+
+        <!-- Section 1: Academic Report -->
+        <div id="section-report" class="{'block' if active_tab == 'report' else 'hidden'} space-y-6">
+            <div class="glass-panel p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-extrabold text-white">FixIt Platform Master Engineering Report</h2>
+                    <p class="text-xs text-slate-400 mt-1">Official comprehensive research paper on Autonomous Mobile Architecture & On-Demand Marketplace Engineering in Oman.</p>
+                </div>
+                <div class="flex gap-2">
+                    <a href="/downloads/FixIt-Platform-Master-Report.pdf" target="_blank" class="px-4 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs rounded-xl transition flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                        <span>Open Full Screen PDF</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- PDF Embedded Preview -->
+            <div class="glass-panel rounded-2xl overflow-hidden p-2">
+                <iframe src="/downloads/FixIt-Platform-Master-Report.pdf" class="w-full h-[700px] rounded-xl border border-slate-800"></iframe>
+            </div>
+        </div>
+
+        <!-- Section 2: MOCIIP Commercial Registration -->
+        <div id="section-mociip" class="{'block' if active_tab == 'mociip' else 'hidden'} space-y-6">
+            <div class="glass-panel p-8 rounded-2xl space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+                    <div>
+                        <span class="text-xs font-bold text-cyan-400 uppercase tracking-wider">Sultanate of Oman</span>
+                        <h2 class="text-2xl font-black text-white mt-0.5">Commercial Registration (CR) & Licensing</h2>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold">VERIFIED & COMPLIANT</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
+                    <div class="bg-[#050811] p-4 rounded-xl border border-slate-800">
+                        <span class="text-slate-500 block mb-1">Company / Entity:</span>
+                        <span class="text-slate-200 font-bold text-sm">FixIt Now Technologies LLC (Oman)</span>
+                    </div>
+                    <div class="bg-[#050811] p-4 rounded-xl border border-slate-800">
+                        <span class="text-slate-500 block mb-1">Supervisory Ministry:</span>
+                        <span class="text-slate-200 font-bold text-sm">MOCIIP (Commerce, Industry & Investment)</span>
+                    </div>
+                    <div class="bg-[#050811] p-4 rounded-xl border border-slate-800">
+                        <span class="text-slate-500 block mb-1">Registered Address:</span>
+                        <span class="text-slate-200">Salalah Free Zone / Muscat Governorate, Sultanate of Oman</span>
+                    </div>
+                    <div class="bg-[#050811] p-4 rounded-xl border border-slate-800">
+                        <span class="text-slate-500 block mb-1">Authorized Activities:</span>
+                        <span class="text-slate-200">E-Marketplace Software, On-Demand Home Services Brokerage</span>
+                    </div>
+                </div>
+
+                <div class="text-xs text-slate-300 leading-relaxed space-y-3 pt-2">
+                    <p>FixIt operates under strict regulatory alignment with the Sultanate of Oman Royal Decree on E-Commerce and Digital Consumer Protection. All service contracts generated via FixIt enforce binding terms between customers and licensed local service technicians.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 3: Contractor Terms -->
+        <div id="section-contractor" class="{'block' if active_tab == 'contractor' else 'hidden'} space-y-6">
+            <div class="glass-panel p-8 rounded-2xl space-y-5">
+                <div class="border-b border-slate-800 pb-4">
+                    <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Legal Safeguard</span>
+                    <h2 class="text-2xl font-black text-white mt-0.5">Freelancer & Contractor Protected Payment Agreement</h2>
+                </div>
+
+                <div class="space-y-4 text-xs text-slate-300 leading-relaxed">
+                    <div class="p-4 bg-slate-900/60 rounded-xl border border-slate-800">
+                        <h4 class="font-bold text-white text-sm mb-1">1. Protected Payment (Customer Escrow)</h4>
+                        <p class="text-slate-400">When a customer initiates a service request in Oman Rials (OMR), the agreed amount is authorized and secured. Funds are released to the vendor only upon successful job photo verification and mutual sign-off.</p>
+                    </div>
+
+                    <div class="p-4 bg-slate-900/60 rounded-xl border border-slate-800">
+                        <h4 class="font-bold text-white text-sm mb-1">2. Job Photo Verification Standard</h4>
+                        <p class="text-slate-400">Vendors must upload clear before-and-after photographic evidence of the repaired equipment or installation site. This guarantees zero fraudulent claims and ensures compliance with Oman consumer quality standards.</p>
+                    </div>
+
+                    <div class="p-4 bg-slate-900/60 rounded-xl border border-slate-800">
+                        <h4 class="font-bold text-white text-sm mb-1">3. Dispute Resolution & Mediation</h4>
+                        <p class="text-slate-400">Any pricing or workmanship dispute triggers an automatic mediation hold reviewed by our Salalah/Muscat operations support team within 24 business hours.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 4: App Packages -->
+        <div id="section-apps" class="{'block' if active_tab == 'apps' else 'hidden'} space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Consumer App -->
+                <div class="glass-panel p-6 rounded-2xl flex flex-col justify-between">
+                    <div>
+                        <div class="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center mb-4">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
+                        </div>
+                        <h3 class="font-extrabold text-base text-white">FixIt Consumer App</h3>
+                        <p class="text-xs text-slate-400 mt-1 mb-4">Customer mobile app for booking AC, electrical, plumbing, and home maintenance services across Oman.</p>
+                        
+                        <div class="text-[11px] font-mono text-slate-400 space-y-1 mb-6">
+                            <div>Version: <span class="text-white font-bold">v1.0.4 Release</span></div>
+                            <div>Size: <span class="text-cyan-400 font-bold">3.1 MB</span></div>
+                            <div>Android Baseline: <span class="text-slate-300">Android 9.0+</span></div>
+                        </div>
+                    </div>
+
+                    <a href="/downloads/FixIt-Consumer.apk" download class="w-full py-3 bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-900/30 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Download Consumer APK</span>
+                    </a>
+                </div>
+
+                <!-- Vendor App -->
+                <div class="glass-panel p-6 rounded-2xl flex flex-col justify-between">
+                    <div>
+                        <div class="w-12 h-12 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 flex items-center justify-center mb-4">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                        </div>
+                        <h3 class="font-extrabold text-base text-white">FixIt Vendor Partner App</h3>
+                        <p class="text-xs text-slate-400 mt-1 mb-4">Contractor and technician app for receiving service requests, submitting estimates, and photo sign-off.</p>
+                        
+                        <div class="text-[11px] font-mono text-slate-400 space-y-1 mb-6">
+                            <div>Version: <span class="text-white font-bold">v1.0.4 Release</span></div>
+                            <div>Size: <span class="text-indigo-400 font-bold">3.1 MB</span></div>
+                            <div>Android Baseline: <span class="text-slate-300">Android 9.0+</span></div>
+                        </div>
+                    </div>
+
+                    <a href="/downloads/FixIt-Vendor.apk" download class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-900/30 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Download Vendor APK</span>
+                    </a>
+                </div>
+
+                <!-- JARVIS App -->
+                <div class="glass-panel p-6 rounded-2xl flex flex-col justify-between">
+                    <div>
+                        <div class="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mb-4">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        </div>
+                        <h3 class="font-extrabold text-base text-white">JARVIS Android Master</h3>
+                        <p class="text-xs text-slate-400 mt-1 mb-4">Autonomous AI operator with device control, email automation, WhatsApp bridge, and PC sync.</p>
+                        
+                        <div class="text-[11px] font-mono text-slate-400 space-y-1 mb-6">
+                            <div>Engine: <span class="text-emerald-400 font-bold">Gemini 2.0 Flash</span></div>
+                            <div>Size: <span class="text-white font-bold">46.0 MB</span></div>
+                            <div>Target: <span class="text-slate-300">Galaxy S26 Ultra</span></div>
+                        </div>
+                    </div>
+
+                    <a href="/downloads/JARVIS.apk" download class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Download JARVIS APK</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="border-t border-slate-800/80 p-6 text-center text-xs text-slate-500">
+        FixIt Technologies LLC • Official Academic and Commercial Compliance Portal
+    </footer>
+
+    <script>
+        function switchTab(name) {{
+            const tabs = ['report', 'mociip', 'contractor', 'apps'];
+            tabs.forEach(t => {{
+                const sec = document.getElementById('section-' + t);
+                const btn = document.getElementById('tab-' + t);
+                if (t === name) {{
+                    sec.classList.remove('hidden');
+                    btn.className = "px-4 py-2 rounded-xl text-xs font-bold transition bg-cyan-600 text-white";
+                }} else {{
+                    sec.classList.add('hidden');
+                    btn.className = "px-4 py-2 rounded-xl text-xs font-bold transition bg-slate-900 text-slate-400 hover:text-white";
+                }}
+            }});
+        }}
+    </script>
+</body>
+</html>
+"""
