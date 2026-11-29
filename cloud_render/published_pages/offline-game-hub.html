@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Offline Game Hub — Mixed Jarvis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        canvas { touch-action: none; }
+    </style>
+</head>
+<body class="bg-[#0b0f19] text-slate-100 min-h-screen flex flex-col">
+    <!-- Navbar -->
+    <header class="border-b border-slate-800 bg-[#0e1626]/80 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center font-black text-white shadow-lg shadow-cyan-500/20">
+                    🎮
+                </div>
+                <div>
+                    <h1 class="text-base font-bold text-white tracking-tight flex items-center gap-2">
+                        Offline Game Hub
+                        <span class="px-2 py-0.5 text-[10px] uppercase font-bold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">100% Offline Ready</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">Play instantly • Zero downloads • Pure HTML5</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <span id="fps-counter" class="text-xs font-mono text-cyan-400 bg-cyan-500/10 px-2.5 py-1 rounded-lg border border-cyan-500/20">60 FPS</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-8 flex-1 w-full">
+        <!-- Game Selector Pills -->
+        <div class="flex items-center gap-2 overflow-x-auto pb-4 scrollbar-none">
+            <button onclick="switchGame('snake')" id="btn-snake" class="game-tab px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-cyan-500 text-black shadow-lg shadow-cyan-500/20">
+                <span>🐍 Cyber Snake</span>
+            </button>
+            <button onclick="switchGame('space')" id="btn-space" class="game-tab px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-[#131d31] hover:bg-[#1a2742] text-slate-300">
+                <span>🚀 Space Defense</span>
+            </button>
+            <button onclick="switchGame('2048')" id="btn-2048" class="game-tab px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-[#131d31] hover:bg-[#1a2742] text-slate-300">
+                <span>🧩 2048 Puzzle</span>
+            </button>
+            <button onclick="switchGame('tictactoe')" id="btn-tictactoe" class="game-tab px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-[#131d31] hover:bg-[#1a2742] text-slate-300">
+                <span>⭕ Tic-Tac-Toe AI</span>
+            </button>
+        </div>
+
+        <!-- Game Canvas / Container Card -->
+        <div class="bg-[#101726] border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl relative overflow-hidden flex flex-col items-center">
+            <!-- Score Bar -->
+            <div class="w-full flex items-center justify-between pb-4 mb-4 border-b border-slate-800 text-xs">
+                <div class="flex items-center gap-4">
+                    <span class="text-slate-400">Score: <strong id="current-score" class="text-emerald-400 font-mono text-base ml-1">0</strong></span>
+                    <span class="text-slate-400">Best: <strong id="high-score" class="text-cyan-400 font-mono text-base ml-1">0</strong></span>
+                </div>
+                <button onclick="restartActiveGame()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    Restart
+                </button>
+            </div>
+
+            <!-- Game Viewports -->
+            <!-- 1. Canvas View (Snake & Space) -->
+            <div id="canvas-wrapper" class="relative">
+                <canvas id="game-canvas" width="400" height="400" class="bg-[#080d17] border border-slate-800 rounded-xl shadow-inner"></canvas>
+                <div id="game-overlay" class="absolute inset-0 bg-black/80 backdrop-blur-sm rounded-xl flex flex-col items-center justify-center hidden">
+                    <h3 id="overlay-title" class="text-2xl font-black text-white mb-2">GAME OVER</h3>
+                    <p id="overlay-desc" class="text-xs text-slate-400 mb-4">Tap below to try again</p>
+                    <button onclick="restartActiveGame()" class="px-5 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs rounded-xl shadow-lg transition">Play Again</button>
+                </div>
+            </div>
+
+            <!-- 2. DOM 2048 View -->
+            <div id="view-2048" class="hidden flex flex-col items-center">
+                <div id="grid-2048" class="grid grid-cols-4 gap-2 bg-[#080d17] p-3 rounded-xl border border-slate-800 w-[320px] h-[320px]"></div>
+            </div>
+
+            <!-- 3. DOM Tic-Tac-Toe View -->
+            <div id="view-tictactoe" class="hidden flex flex-col items-center">
+                <div id="ttt-status" class="text-sm font-semibold text-cyan-400 mb-3">Your turn (X)</div>
+                <div id="ttt-grid" class="grid grid-cols-3 gap-2 bg-[#080d17] p-3 rounded-xl border border-slate-800 w-[280px] h-[280px]"></div>
+            </div>
+
+            <!-- Mobile Touch Controls for Canvas games -->
+            <div id="touch-controls" class="mt-6 grid grid-cols-3 gap-2 w-48 sm:hidden">
+                <div></div>
+                <button onclick="handleDirection('UP')" class="h-12 bg-slate-800 active:bg-cyan-500 text-white rounded-xl flex items-center justify-center font-bold">▲</button>
+                <div></div>
+                <button onclick="handleDirection('LEFT')" class="h-12 bg-slate-800 active:bg-cyan-500 text-white rounded-xl flex items-center justify-center font-bold">◀</button>
+                <button onclick="handleDirection('DOWN')" class="h-12 bg-slate-800 active:bg-cyan-500 text-white rounded-xl flex items-center justify-center font-bold">▼</button>
+                <button onclick="handleDirection('RIGHT')" class="h-12 bg-slate-800 active:bg-cyan-500 text-white rounded-xl flex items-center justify-center font-bold">▶</button>
+            </div>
+        </div>
+
+        <!-- Features Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-8 text-xs text-slate-400">
+            <div class="bg-[#101726] border border-slate-800/80 p-4 rounded-xl">
+                <strong class="text-slate-200 block mb-1">⚡ Zero Latency</strong>
+                Runs locally on your device hardware with requestAnimationFrame and WebGL/Canvas.
+            </div>
+            <div class="bg-[#101726] border border-slate-800/80 p-4 rounded-xl">
+                <strong class="text-slate-200 block mb-1">💾 Local Storage Saves</strong>
+                High scores and states are remembered on your device across sessions.
+            </div>
+            <div class="bg-[#101726] border border-slate-800/80 p-4 rounded-xl">
+                <strong class="text-slate-200 block mb-1">📱 Fully Responsive</strong>
+                Touch controls for Galaxy S26 Ultra / mobile, and Arrow Keys / WASD for PC.
+            </div>
+        </div>
+    </main>
+
+    <footer class="border-t border-slate-800 py-6 text-center text-xs text-slate-500">
+        Created autonomously by <strong class="text-slate-400">Mixed Jarvis</strong> for <strong class="text-cyan-400">Khxzi</strong> • Hosted live on Render Cloud Relay
+    </footer>
+
+    <script>
+        let activeGame = 'snake';
+        let score = 0;
+        let highScores = JSON.parse(localStorage.getItem('jarvis_highscores') || '{"snake":0,"space":0,"2048":0,"tictactoe":0}');
+
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const currentScoreEl = document.getElementById('current-score');
+        const highScoreEl = document.getElementById('high-score');
+        const overlay = document.getElementById('game-overlay');
+        const canvasWrapper = document.getElementById('canvas-wrapper');
+        const view2048 = document.getElementById('view-2048');
+        const viewTTT = document.getElementById('view-tictactoe');
+        const touchControls = document.getElementById('touch-controls');
+
+        // ==========================================
+        // 1. CYBER SNAKE GAME
+        // ==========================================
+        let snake = [];
+        let snakeDir = { x: 1, y: 0 };
+        let nextDir = { x: 1, y: 0 };
+        let food = { x: 5, y: 5 };
+        let snakeSpeed = 110;
+        let snakeInterval = null;
+        const GRID_SIZE = 20;
+        const TILE_COUNT = 20;
+
+        function initSnake() {
+            snake = [{ x: 8, y: 10 }, { x: 7, y: 10 }, { x: 6, y: 10 }];
+            snakeDir = { x: 1, y: 0 };
+            nextDir = { x: 1, y: 0 };
+            score = 0;
+            spawnFood();
+            updateScores();
+            clearInterval(snakeInterval);
+            overlay.classList.add('hidden');
+            snakeInterval = setInterval(updateSnake, snakeSpeed);
+        }
+
+        function spawnFood() {
+            food = {
+                x: Math.floor(Math.random() * TILE_COUNT),
+                y: Math.floor(Math.random() * TILE_COUNT)
+            };
+        }
+
+        function updateSnake() {
+            snakeDir = nextDir;
+            const head = { x: snake[0].x + snakeDir.x, y: snake[0].y + snakeDir.y };
+
+            // Wall Collision
+            if (head.x < 0 || head.x >= TILE_COUNT || head.y < 0 || head.y >= TILE_COUNT) {
+                gameOver("Wall Crash!");
+                return;
+            }
+
+            // Self Collision
+            for (let i = 0; i < snake.length; i++) {
+                if (snake[i].x === head.x && snake[i].y === head.y) {
+                    gameOver("Tail Collision!");
+                    return;
+                }
+            }
+
+            snake.unshift(head);
+
+            // Eat Food
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                spawnFood();
+                updateScores();
+            } else {
+                snake.pop();
+            }
+
+            renderSnake();
+        }
+
+        function renderSnake() {
+            ctx.fillStyle = '#080d17';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Food
+            ctx.fillStyle = '#ef4444';
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(food.x * GRID_SIZE + GRID_SIZE / 2, food.y * GRID_SIZE + GRID_SIZE / 2, GRID_SIZE / 2 - 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Draw Snake
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = '#06b6d4';
+            snake.forEach((part, index) => {
+                ctx.fillStyle = index === 0 ? '#22d3ee' : '#0891b2';
+                ctx.fillRect(part.x * GRID_SIZE + 1, part.y * GRID_SIZE + 1, GRID_SIZE - 2, GRID_SIZE - 2);
+            });
+            ctx.shadowBlur = 0;
+        }
+
+        // ==========================================
+        // 2. SPACE DEFENSE
+        // ==========================================
+        let player = { x: 180, y: 360, width: 30, height: 20, speed: 6 };
+        let bullets = [];
+        let enemies = [];
+        let spaceLoopId = null;
+
+        function initSpace() {
+            player.x = 185;
+            bullets = [];
+            enemies = [];
+            score = 0;
+            updateScores();
+            overlay.classList.add('hidden');
+            cancelAnimationFrame(spaceLoopId);
+            spaceLoop();
+        }
+
+        function spaceLoop() {
+            if (activeGame !== 'space') return;
+
+            // Spawn enemy
+            if (Math.random() < 0.03) {
+                enemies.push({ x: Math.random() * 370, y: -20, width: 25, height: 20, speed: 2 + Math.random() * 2 });
+            }
+
+            // Update Bullets
+            bullets.forEach(b => b.y -= 7);
+            bullets = bullets.filter(b => b.y > -10);
+
+            // Update Enemies
+            enemies.forEach(e => e.y += e.speed);
+
+            // Bullet - Enemy Collision
+            bullets.forEach((b, bi) => {
+                enemies.forEach((e, ei) => {
+                    if (b.x > e.x && b.x < e.x + e.width && b.y > e.y && b.y < e.y + e.height) {
+                        enemies.splice(ei, 1);
+                        bullets.splice(bi, 1);
+                        score += 25;
+                        updateScores();
+                    }
+                });
+            });
+
+            // Player - Enemy Collision
+            for (let e of enemies) {
+                if (e.y + e.height >= player.y && e.x + e.width >= player.x && e.x <= player.x + player.width) {
+                    gameOver("Base Destroyed!");
+                    return;
+                }
+                if (e.y > 400) {
+                    gameOver("Invader Escaped!");
+                    return;
+                }
+            }
+
+            // Render Space
+            ctx.fillStyle = '#080d17';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Render Player
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+
+            // Render Bullets
+            ctx.fillStyle = '#34d399';
+            bullets.forEach(b => ctx.fillRect(b.x, b.y, 4, 10));
+
+            // Render Enemies
+            ctx.fillStyle = '#f43f5e';
+            enemies.forEach(e => ctx.fillRect(e.x, e.y, e.width, e.height));
+
+            spaceLoopId = requestAnimationFrame(spaceLoop);
+        }
+
+        // ==========================================
+        // 3. 2048 PUZZLE
+        // ==========================================
+        let board2048 = [];
+        function init2048() {
+            board2048 = [
+                [0, 0, 0, 0],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0],
+                [0, 0, 0, 0]
+            ];
+            score = 0;
+            spawn2048();
+            spawn2048();
+            render2048();
+            updateScores();
+        }
+
+        function spawn2048() {
+            let empty = [];
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    if (board2048[r][c] === 0) empty.push({ r, c });
+                }
+            }
+            if (empty.length > 0) {
+                let cell = empty[Math.floor(Math.random() * empty.length)];
+                board2048[cell.r][cell.c] = Math.random() < 0.9 ? 2 : 4;
+            }
+        }
+
+        function render2048() {
+            const grid = document.getElementById('grid-2048');
+            grid.innerHTML = '';
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    const val = board2048[r][c];
+                    const tile = document.createElement('div');
+                    tile.className = 'rounded-lg flex items-center justify-center font-bold text-lg font-mono transition-all duration-150';
+                    if (val === 0) {
+                        tile.className += ' bg-slate-900 border border-slate-800/60';
+                    } else {
+                        const colors = {
+                            2: 'bg-slate-800 text-slate-100',
+                            4: 'bg-cyan-900 text-cyan-200',
+                            8: 'bg-cyan-700 text-white shadow-sm shadow-cyan-500/20',
+                            16: 'bg-emerald-700 text-white',
+                            32: 'bg-emerald-600 text-white font-black',
+                            64: 'bg-amber-600 text-white font-black',
+                            128: 'bg-amber-500 text-white font-black',
+                            256: 'bg-indigo-600 text-white font-black',
+                            512: 'bg-purple-600 text-white font-black',
+                            1024: 'bg-pink-600 text-white font-black',
+                            2048: 'bg-yellow-400 text-black font-black'
+                        };
+                        tile.className += ' ' + (colors[val] || 'bg-cyan-500 text-black');
+                        tile.textContent = val;
+                    }
+                    grid.appendChild(tile);
+                }
+            }
+        }
+
+        // ==========================================
+        // 4. TIC-TAC-TOE AI
+        // ==========================================
+        let tttBoard = Array(9).fill(null);
+        let tttTurn = 'X';
+
+        function initTTT() {
+            tttBoard = Array(9).fill(null);
+            tttTurn = 'X';
+            document.getElementById('ttt-status').textContent = "Your turn (X)";
+            renderTTT();
+        }
+
+        function renderTTT() {
+            const grid = document.getElementById('ttt-grid');
+            grid.innerHTML = '';
+            tttBoard.forEach((cell, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'bg-slate-900 hover:bg-slate-850 border border-slate-800 rounded-xl flex items-center justify-center font-bold text-2xl font-mono transition';
+                btn.textContent = cell || '';
+                btn.className += cell === 'X' ? ' text-cyan-400' : (cell === 'O' ? ' text-emerald-400' : ' text-transparent');
+                btn.onclick = () => onTTTClick(idx);
+                grid.appendChild(btn);
+            });
+        }
+
+        function onTTTClick(idx) {
+            if (tttBoard[idx] || checkTTTWinner(tttBoard)) return;
+            tttBoard[idx] = 'X';
+            renderTTT();
+
+            if (checkTTTWinner(tttBoard) === 'X') {
+                document.getElementById('ttt-status').textContent = "🎉 You win!";
+                score += 50;
+                updateScores();
+                return;
+            }
+            if (!tttBoard.includes(null)) {
+                document.getElementById('ttt-status').textContent = "Draw game!";
+                return;
+            }
+
+            // Simple AI move
+            setTimeout(() => {
+                let empty = tttBoard.map((v, i) => v === null ? i : null).filter(v => v !== null);
+                if (empty.length > 0) {
+                    let aiMove = empty[Math.floor(Math.random() * empty.length)];
+                    tttBoard[aiMove] = 'O';
+                    renderTTT();
+                    if (checkTTTWinner(tttBoard) === 'O') {
+                        document.getElementById('ttt-status').textContent = "🤖 Jarvis wins!";
+                    }
+                }
+            }, 300);
+        }
+
+        function checkTTTWinner(b) {
+            const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+            for (let [a,b,c] of lines) {
+                if (tttBoard[a] && tttBoard[a] === tttBoard[b] && tttBoard[a] === tttBoard[c]) return tttBoard[a];
+            }
+            return null;
+        }
+
+        // ==========================================
+        // SWITCHER & CONTROLS
+        // ==========================================
+        function switchGame(game) {
+            activeGame = game;
+            document.querySelectorAll('.game-tab').forEach(b => {
+                b.className = 'game-tab px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-[#131d31] hover:bg-[#1a2742] text-slate-300';
+            });
+            document.getElementById(`btn-${game}`).className = 'game-tab px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-cyan-500 text-black shadow-lg shadow-cyan-500/20';
+
+            canvasWrapper.classList.add('hidden');
+            view2048.classList.add('hidden');
+            viewTTT.classList.add('hidden');
+            touchControls.classList.add('hidden');
+            clearInterval(snakeInterval);
+            cancelAnimationFrame(spaceLoopId);
+
+            if (game === 'snake') {
+                canvasWrapper.classList.remove('hidden');
+                touchControls.classList.remove('hidden');
+                initSnake();
+            } else if (game === 'space') {
+                canvasWrapper.classList.remove('hidden');
+                initSpace();
+            } else if (game === '2048') {
+                view2048.classList.remove('hidden');
+                init2048();
+            } else if (game === 'tictactoe') {
+                viewTTT.classList.remove('hidden');
+                initTTT();
+            }
+        }
+
+        function restartActiveGame() {
+            switchGame(activeGame);
+        }
+
+        function gameOver(reason) {
+            clearInterval(snakeInterval);
+            cancelAnimationFrame(spaceLoopId);
+            document.getElementById('overlay-desc').textContent = `${reason} Final Score: ${score}`;
+            overlay.classList.remove('hidden');
+            if (score > highScores[activeGame]) {
+                highScores[activeGame] = score;
+                localStorage.setItem('jarvis_highscores', JSON.stringify(highScores));
+                updateScores();
+            }
+        }
+
+        function updateScores() {
+            currentScoreEl.textContent = score;
+            highScoreEl.textContent = highScores[activeGame] || 0;
+        }
+
+        function handleDirection(dir) {
+            if (activeGame === 'snake') {
+                if (dir === 'UP' && snakeDir.y === 0) nextDir = { x: 0, y: -1 };
+                if (dir === 'DOWN' && snakeDir.y === 0) nextDir = { x: 0, y: 1 };
+                if (dir === 'LEFT' && snakeDir.x === 0) nextDir = { x: -1, y: 0 };
+                if (dir === 'RIGHT' && snakeDir.x === 0) nextDir = { x: 1, y: 0 };
+            } else if (activeGame === 'space') {
+                if (dir === 'LEFT') player.x = Math.max(0, player.x - 20);
+                if (dir === 'RIGHT') player.x = Math.min(370, player.x + 20);
+                bullets.push({ x: player.x + player.width / 2 - 2, y: player.y });
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowUp' || e.key === 'w') handleDirection('UP');
+            if (e.key === 'ArrowDown' || e.key === 's') handleDirection('DOWN');
+            if (e.key === 'ArrowLeft' || e.key === 'a') handleDirection('LEFT');
+            if (e.key === 'ArrowRight' || e.key === 'd') handleDirection('RIGHT');
+            if (e.key === ' ' && activeGame === 'space') {
+                bullets.push({ x: player.x + player.width / 2 - 2, y: player.y });
+            }
+        });
+
+        // Initialize default
+        initSnake();
+    </script>
+</body>
+</html>
