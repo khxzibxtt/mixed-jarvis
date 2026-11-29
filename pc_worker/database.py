@@ -15,6 +15,13 @@ import logging
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 
+_this_dir = os.path.dirname(os.path.abspath(__file__))
+_parent_dir = os.path.abspath(os.path.join(_this_dir, ".."))
+_grandparent_dir = os.path.abspath(os.path.join(_parent_dir, ".."))
+for _p in (_this_dir, _parent_dir, _grandparent_dir):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
 try:
     from shared.constants import (
         VAULT_DIR_PRIMARY,
@@ -22,21 +29,29 @@ try:
         DB_FILE_PRIMARY,
         DB_FILE_BACKUP
     )
-except ImportError:
+except (ImportError, ModuleNotFoundError):
     try:
-        from mixed_jarvis.shared.constants import (
+        from constants import (
             VAULT_DIR_PRIMARY,
             VAULT_DIR_BACKUP,
             DB_FILE_PRIMARY,
             DB_FILE_BACKUP
         )
-    except (ImportError, ValueError):
-        from ..shared.constants import (
-            VAULT_DIR_PRIMARY,
-            VAULT_DIR_BACKUP,
-            DB_FILE_PRIMARY,
-            DB_FILE_BACKUP
-        )
+    except (ImportError, ModuleNotFoundError):
+        try:
+            from mixed_jarvis.shared.constants import (
+                VAULT_DIR_PRIMARY,
+                VAULT_DIR_BACKUP,
+                DB_FILE_PRIMARY,
+                DB_FILE_BACKUP
+            )
+        except (ImportError, ModuleNotFoundError, ValueError):
+            from ..shared.constants import (
+                VAULT_DIR_PRIMARY,
+                VAULT_DIR_BACKUP,
+                DB_FILE_PRIMARY,
+                DB_FILE_BACKUP
+            )
 
 logger = logging.getLogger("JarvisDatabase")
 

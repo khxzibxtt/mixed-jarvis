@@ -15,25 +15,40 @@ try:
 except ImportError:
     psutil = None
 
+_this_dir = os.path.dirname(os.path.abspath(__file__))
+_worker_dir = os.path.dirname(_this_dir)
+_parent_dir = os.path.abspath(os.path.join(_worker_dir, ".."))
+_grandparent_dir = os.path.abspath(os.path.join(_parent_dir, ".."))
+for _p in (_this_dir, _worker_dir, _parent_dir, _grandparent_dir):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
 try:
     from shared.constants import (
         VAULT_DIR_PRIMARY,
         STORAGE_DEVICE_WD_1TB,
         STORAGE_DEVICE_PC_C
     )
-except ImportError:
+except (ImportError, ModuleNotFoundError):
     try:
-        from mixed_jarvis.shared.constants import (
+        from constants import (
             VAULT_DIR_PRIMARY,
             STORAGE_DEVICE_WD_1TB,
             STORAGE_DEVICE_PC_C
         )
-    except (ImportError, ValueError):
-        from ...shared.constants import (
-            VAULT_DIR_PRIMARY,
-            STORAGE_DEVICE_WD_1TB,
-            STORAGE_DEVICE_PC_C
-        )
+    except (ImportError, ModuleNotFoundError):
+        try:
+            from mixed_jarvis.shared.constants import (
+                VAULT_DIR_PRIMARY,
+                STORAGE_DEVICE_WD_1TB,
+                STORAGE_DEVICE_PC_C
+            )
+        except (ImportError, ModuleNotFoundError, ValueError):
+            from ...shared.constants import (
+                VAULT_DIR_PRIMARY,
+                STORAGE_DEVICE_WD_1TB,
+                STORAGE_DEVICE_PC_C
+            )
 
 logger = logging.getLogger("PCOperator")
 

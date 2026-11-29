@@ -14,15 +14,23 @@ import re
 from typing import Dict, Any, List, Optional
 from pathlib import Path
 
+_this_dir = os.path.dirname(os.path.abspath(__file__))
+_worker_dir = os.path.dirname(_this_dir)
+_parent_dir = os.path.abspath(os.path.join(_worker_dir, ".."))
+_grandparent_dir = os.path.abspath(os.path.join(_parent_dir, ".."))
+for _p in (_this_dir, _worker_dir, _parent_dir, _grandparent_dir):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
 try:
     from database import DatabaseManager
-except ImportError:
+except (ImportError, ModuleNotFoundError):
     try:
         from pc_worker.database import DatabaseManager
-    except ImportError:
+    except (ImportError, ModuleNotFoundError):
         try:
             from mixed_jarvis.pc_worker.database import DatabaseManager
-        except (ImportError, ValueError):
+        except (ImportError, ModuleNotFoundError, ValueError):
             from ..database import DatabaseManager
 
 try:
@@ -32,21 +40,29 @@ try:
         DEFAULT_OPENROUTER_KEY,
         FAST_ROUTER_MODEL
     )
-except ImportError:
+except (ImportError, ModuleNotFoundError):
     try:
-        from mixed_jarvis.shared.constants import (
+        from constants import (
             VAULT_DIR_PRIMARY,
             PERSONAL_INTEL_DIR,
             DEFAULT_OPENROUTER_KEY,
             FAST_ROUTER_MODEL
         )
-    except (ImportError, ValueError):
-        from ...shared.constants import (
-            VAULT_DIR_PRIMARY,
-            PERSONAL_INTEL_DIR,
-            DEFAULT_OPENROUTER_KEY,
-            FAST_ROUTER_MODEL
-        )
+    except (ImportError, ModuleNotFoundError):
+        try:
+            from mixed_jarvis.shared.constants import (
+                VAULT_DIR_PRIMARY,
+                PERSONAL_INTEL_DIR,
+                DEFAULT_OPENROUTER_KEY,
+                FAST_ROUTER_MODEL
+            )
+        except (ImportError, ModuleNotFoundError, ValueError):
+            from ...shared.constants import (
+                VAULT_DIR_PRIMARY,
+                PERSONAL_INTEL_DIR,
+                DEFAULT_OPENROUTER_KEY,
+                FAST_ROUTER_MODEL
+            )
 
 logger = logging.getLogger("PersonalIntelligence")
 

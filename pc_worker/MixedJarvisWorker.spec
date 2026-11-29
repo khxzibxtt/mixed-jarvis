@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Mixed Jarvis - PyInstaller Spec File for Windows 11 (Acer Aspire 3)
-# Produces a self-contained MixedJarvisWorker.exe
+# Produces a completely self-contained MixedJarvisWorker.exe
 
 import sys
 import os
@@ -8,12 +8,17 @@ import os
 block_cipher = None
 
 project_root = os.path.abspath(os.path.join(SPECPATH, ".."))
+tools_dir = os.path.abspath(os.path.join(SPECPATH, "tools"))
+shared_dir = os.path.abspath(os.path.join(project_root, "shared"))
 
 a = Analysis(
     ['worker_daemon.py'],
-    pathex=[SPECPATH, project_root],
+    pathex=[SPECPATH, tools_dir, project_root, shared_dir],
     binaries=[],
-    datas=[],
+    datas=[
+        (tools_dir, 'tools'),
+        (shared_dir, 'shared'),
+    ],
     hiddenimports=[
         'psutil',
         'websockets',
@@ -23,6 +28,25 @@ a = Analysis(
         'asyncio',
         'zipfile',
         'hashlib',
+        'database',
+        'tools',
+        'tools.storage_vault',
+        'tools.pc_operator',
+        'tools.personal_intelligence',
+        'storage_vault',
+        'pc_operator',
+        'personal_intelligence',
+        'shared',
+        'shared.constants',
+        'shared.protocol',
+        'constants',
+        'protocol',
+        'pc_worker',
+        'pc_worker.database',
+        'pc_worker.tools',
+        'pc_worker.tools.storage_vault',
+        'pc_worker.tools.pc_operator',
+        'pc_worker.tools.personal_intelligence',
         'mixed_jarvis',
         'mixed_jarvis.shared',
         'mixed_jarvis.shared.constants',
@@ -31,7 +55,8 @@ a = Analysis(
         'mixed_jarvis.pc_worker.database',
         'mixed_jarvis.pc_worker.tools',
         'mixed_jarvis.pc_worker.tools.storage_vault',
-        'mixed_jarvis.pc_worker.tools.pc_operator'
+        'mixed_jarvis.pc_worker.tools.pc_operator',
+        'mixed_jarvis.pc_worker.tools.personal_intelligence'
     ],
     hookspath=[],
     hooksconfig={},

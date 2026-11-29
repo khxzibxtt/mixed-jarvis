@@ -19,9 +19,10 @@ import websockets
 
 # Ensure execution directory and its parent directories are in sys.path
 _this_dir = os.path.dirname(os.path.abspath(__file__))
+_tools_dir = os.path.join(_this_dir, "tools")
 _parent_dir = os.path.abspath(os.path.join(_this_dir, ".."))
 _grandparent_dir = os.path.abspath(os.path.join(_parent_dir, ".."))
-for _p in (_this_dir, _parent_dir, _grandparent_dir):
+for _p in (_this_dir, _tools_dir, _parent_dir, _grandparent_dir):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -51,9 +52,9 @@ try:
         FileTransferCompletePayload,
         PublishedPagePayload
     )
-except ImportError:
+except (ImportError, ModuleNotFoundError):
     try:
-        from mixed_jarvis.shared.constants import (
+        from constants import (
             DeviceType,
             MessageType,
             DEFAULT_PORT,
@@ -66,7 +67,7 @@ except ImportError:
             DEFAULT_OPENROUTER_KEY,
             PERSONAL_INTEL_DIR
         )
-        from mixed_jarvis.shared.protocol import (
+        from protocol import (
             BaseEnvelope,
             AuthPayload,
             HeartbeatPayload,
@@ -78,55 +79,115 @@ except ImportError:
             FileTransferCompletePayload,
             PublishedPagePayload
         )
-    except (ImportError, ValueError):
-        from ..shared.constants import (
-            DeviceType,
-            MessageType,
-            DEFAULT_PORT,
-            DEFAULT_KEEP_ALIVE_INTERVAL,
-            HEALTH_PING_INTERVAL_SECONDS,
-            VAULT_DIR_PRIMARY,
-            VAULT_DIR_BACKUP,
-            DB_FILE_PRIMARY,
-            DEFAULT_RENDER_URL,
-            DEFAULT_OPENROUTER_KEY,
-            PERSONAL_INTEL_DIR
-        )
-        from ..shared.protocol import (
-            BaseEnvelope,
-            AuthPayload,
-            HeartbeatPayload,
-            ToolCallRequestPayload,
-            ToolCallResponsePayload,
-            FileTransferInitPayload,
-            FileTransferChunkPayload,
-            FileTransferAckPayload,
-            FileTransferCompletePayload,
-            PublishedPagePayload
-        )
+    except (ImportError, ModuleNotFoundError):
+        try:
+            from mixed_jarvis.shared.constants import (
+                DeviceType,
+                MessageType,
+                DEFAULT_PORT,
+                DEFAULT_KEEP_ALIVE_INTERVAL,
+                HEALTH_PING_INTERVAL_SECONDS,
+                VAULT_DIR_PRIMARY,
+                VAULT_DIR_BACKUP,
+                DB_FILE_PRIMARY,
+                DEFAULT_RENDER_URL,
+                DEFAULT_OPENROUTER_KEY,
+                PERSONAL_INTEL_DIR
+            )
+            from mixed_jarvis.shared.protocol import (
+                BaseEnvelope,
+                AuthPayload,
+                HeartbeatPayload,
+                ToolCallRequestPayload,
+                ToolCallResponsePayload,
+                FileTransferInitPayload,
+                FileTransferChunkPayload,
+                FileTransferAckPayload,
+                FileTransferCompletePayload,
+                PublishedPagePayload
+            )
+        except (ImportError, ModuleNotFoundError, ValueError):
+            from ..shared.constants import (
+                DeviceType,
+                MessageType,
+                DEFAULT_PORT,
+                DEFAULT_KEEP_ALIVE_INTERVAL,
+                HEALTH_PING_INTERVAL_SECONDS,
+                VAULT_DIR_PRIMARY,
+                VAULT_DIR_BACKUP,
+                DB_FILE_PRIMARY,
+                DEFAULT_RENDER_URL,
+                DEFAULT_OPENROUTER_KEY,
+                PERSONAL_INTEL_DIR
+            )
+            from ..shared.protocol import (
+                BaseEnvelope,
+                AuthPayload,
+                HeartbeatPayload,
+                ToolCallRequestPayload,
+                ToolCallResponsePayload,
+                FileTransferInitPayload,
+                FileTransferChunkPayload,
+                FileTransferAckPayload,
+                FileTransferCompletePayload,
+                PublishedPagePayload
+            )
 
+# Load DatabaseManager
 try:
     from database import DatabaseManager
-    from tools.storage_vault import StorageVaultTool
-    from tools.pc_operator import PCOperatorTool
-    from tools.personal_intelligence import PersonalIntelligenceEngine
-except ImportError:
+except (ImportError, ModuleNotFoundError):
     try:
         from pc_worker.database import DatabaseManager
-        from pc_worker.tools.storage_vault import StorageVaultTool
-        from pc_worker.tools.pc_operator import PCOperatorTool
-        from pc_worker.tools.personal_intelligence import PersonalIntelligenceEngine
-    except ImportError:
+    except (ImportError, ModuleNotFoundError):
         try:
             from mixed_jarvis.pc_worker.database import DatabaseManager
-            from mixed_jarvis.pc_worker.tools.storage_vault import StorageVaultTool
-            from mixed_jarvis.pc_worker.tools.pc_operator import PCOperatorTool
-            from mixed_jarvis.pc_worker.tools.personal_intelligence import PersonalIntelligenceEngine
-        except (ImportError, ValueError):
-            from .database import DatabaseManager
-            from .tools.storage_vault import StorageVaultTool
-            from .tools.pc_operator import PCOperatorTool
-            from .tools.personal_intelligence import PersonalIntelligenceEngine
+        except (ImportError, ModuleNotFoundError, ValueError):
+            import importlib.util
+            _db_path = os.path.join(_this_dir, "database.py")
+            if os.path.exists(_db_path):
+                _spec = importlib.util.spec_from_file_location("database", _db_path)
+                _mod = importlib.util.module_from_spec(_spec)
+                _spec.loader.exec_module(_mod)
+                DatabaseManager = _mod.DatabaseManager
+            else:
+                raise
+
+# Load Tools (StorageVaultTool, PCOperatorTool, PersonalIntelligenceEngine)
+try:
+    from storage_vault import StorageVaultTool
+    from pc_operator import PCOperatorTool
+    from personal_intelligence import PersonalIntelligenceEngine
+except (ImportError, ModuleNotFoundError):
+    try:
+        from tools.storage_vault import StorageVaultTool
+        from tools.pc_operator import PCOperatorTool
+        from tools.personal_intelligence import PersonalIntelligenceEngine
+    except (ImportError, ModuleNotFoundError):
+        try:
+            from pc_worker.tools.storage_vault import StorageVaultTool
+            from pc_worker.tools.pc_operator import PCOperatorTool
+            from pc_worker.tools.personal_intelligence import PersonalIntelligenceEngine
+        except (ImportError, ModuleNotFoundError):
+            try:
+                from mixed_jarvis.pc_worker.tools.storage_vault import StorageVaultTool
+                from mixed_jarvis.pc_worker.tools.pc_operator import PCOperatorTool
+                from mixed_jarvis.pc_worker.tools.personal_intelligence import PersonalIntelligenceEngine
+            except (ImportError, ModuleNotFoundError):
+                # Direct dynamic import as fallback
+                import importlib.util
+                def _dyn_load(mod_name, file_name):
+                    p = os.path.join(_tools_dir, file_name)
+                    spec = importlib.util.spec_from_file_location(mod_name, p)
+                    mod = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(mod)
+                    return mod
+                _sv_mod = _dyn_load("storage_vault", "storage_vault.py")
+                _po_mod = _dyn_load("pc_operator", "pc_operator.py")
+                _pi_mod = _dyn_load("personal_intelligence", "personal_intelligence.py")
+                StorageVaultTool = _sv_mod.StorageVaultTool
+                PCOperatorTool = _po_mod.PCOperatorTool
+                PersonalIntelligenceEngine = _pi_mod.PersonalIntelligenceEngine
 
 # Setup logging
 logging.basicConfig(
