@@ -311,16 +311,31 @@ async def health_check():
     }
 
 
+PUBLISHED_PAGES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "published_pages")
+os.makedirs(PUBLISHED_PAGES_DIR, exist_ok=True)
+
+
 @app.get("/p/{slug}", response_class=HTMLResponse)
 async def serve_published_page(slug: str):
     """
     Dynamically serves generated responsive HTML/Tailwind pages
     (e.g., PC build guides, deep research reports) created by Jarvis.
+    Checks memory cache first, then persistent disk storage.
     """
-    # Check published pages dict
+    # 1. Check in-memory dictionary
     if slug in PUBLISHED_PAGES:
         html = PUBLISHED_PAGES[slug].get("html_content", "") or PUBLISHED_PAGES[slug].get("html", "")
-        return HTMLResponse(content=html, status_code=200)
+        if html:
+            return HTMLResponse(content=html, status_code=200)
+
+    # 2. Check persistent disk storage
+    disk_path = os.path.join(PUBLISHED_PAGES_DIR, f"{slug}.html")
+    if os.path.exists(disk_path):
+        try:
+            with open(disk_path, "r", encoding="utf-8") as f:
+                return HTMLResponse(content=f.read(), status_code=200)
+        except Exception as e:
+            logger.error(f"Error reading published page from disk: {e}")
 
     # 404 sleek fallback page
     not_found_html = f"""<!DOCTYPE html>
@@ -336,7 +351,7 @@ async def serve_published_page(slug: str):
             <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
         </div>
         <h1 class="text-2xl font-bold mb-2">Research Page Not Found</h1>
-        <p class="text-slate-400 text-sm mb-6">The research page with slug <span class="font-mono text-cyan-400">"{slug}"</span> could not be found or has expired from memory.</p>
+        <p class="text-slate-400 text-sm mb-6">The research page with slug <span class="font-mono text-cyan-400">"{slug}"</span> could not be found.</p>
         <a href="/" class="inline-block px-5 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-sm font-semibold transition">Back to Relay Home</a>
     </div>
 </body>
@@ -351,6 +366,15 @@ async def publish_page_api(payload: PublishedPagePayload, authorization: Optiona
         raise HTTPException(status_code=401, detail="Unauthorized")
 
     PUBLISHED_PAGES[payload.slug] = payload.model_dump()
+
+    # Save to persistent disk
+    try:
+        disk_path = os.path.join(PUBLISHED_PAGES_DIR, f"{payload.slug}.html")
+        with open(disk_path, "w", encoding="utf-8") as f:
+            f.write(payload.html_content)
+    except Exception as e:
+        logger.error(f"Failed to persist page to disk: {e}")
+
     public_url = f"{RENDER_EXTERNAL_URL.rstrip('/')}/p/{payload.slug}"
     return {
         "success": True,

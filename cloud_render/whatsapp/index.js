@@ -10,7 +10,7 @@ const {
     default: makeWASocket,
     useMultiFileAuthState,
     DisconnectReason,
-    fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion,
     Browsers,
     delay
 } = require("@whiskeysockets/baileys");
@@ -54,9 +54,10 @@ function saveAllowedContacts() {
 
 let sock = null;
 let isConnected = false;
+let isSocketReadyForPairing = false;
 let activePairingCode = null;
 let pairingCodeTimestamp = 0;
-let isPairingRequested = false;
+let pendingCodeResolvers = [];
 
 async function queryJarvisAI(userPrompt, senderRole, senderName) {
     let systemInstruction = "";
@@ -109,28 +110,11 @@ Rules:
     }
 }
 
-async function requestOfficialPairingCode(phoneNumber) {
-    if (!sock) return null;
-    const cleanNumber = (phoneNumber || BOT_PHONE).replace(/[^0-9]/g, "");
-    try {
-        console.log(`[WhatsApp] Requesting official WhatsApp Web pairing code for: ${cleanNumber}`);
-        await delay(2000);
-        const code = await sock.requestPairingCode(cleanNumber);
-        console.log(`[WhatsApp] >>> REAL OFFICIAL PAIRING CODE RECEIVED: ${code} <<<`);
-        activePairingCode = code;
-        pairingCodeTimestamp = Date.now();
-        return code;
-    } catch (err) {
-        console.error("[WhatsApp] Failed to request pairing code:", err);
-        return null;
-    }
-}
-
 async function startWhatsApp() {
     try {
         const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-        const { version, isLatest } = await fetchLatestBaileysVersion();
-        console.log(`[WhatsApp] Using Baileys v${version.join(".")} (Latest: ${isLatest})`);
+        const { version, isLatest } = await fetchLatestWaWebVersion().catch(() => ({ version: [2, 3000, 1056491763], isLatest: true }));
+        console.log(`[WhatsApp] Using official WhatsApp Web v${version.join(".")} (Latest: ${isLatest})`);
 
         sock = makeWASocket({
             version,
@@ -149,8 +133,31 @@ async function startWhatsApp() {
         sock.ev.on("connection.update", async (update) => {
             const { connection, lastDisconnect, qr } = update;
 
+            // When QR event triggers, the socket handshake is officially READY for pairing!
+            if (qr) {
+                isSocketReadyForPairing = true;
+                console.log("[WhatsApp] Handshake ready. Requesting official pairing code from WhatsApp...");
+                if (!sock.authState.creds.registered) {
+                    try {
+                        const code = await sock.requestPairingCode(BOT_PHONE);
+                        console.log(`[WhatsApp] >>> OFFICIAL WHATSAPP PAIRING CODE: ${code} <<<`);
+                        activePairingCode = code;
+                        pairingCodeTimestamp = Date.now();
+
+                        // Notify any pending HTTP /pair requests
+                        while (pendingCodeResolvers.length > 0) {
+                            const resolve = pendingCodeResolvers.shift();
+                            resolve(code);
+                        }
+                    } catch (err) {
+                        console.error("[WhatsApp] Pairing code generation error:", err.message);
+                    }
+                }
+            }
+
             if (connection === "close") {
                 isConnected = false;
+                isSocketReadyForPairing = false;
                 const statusCode = lastDisconnect?.error?.output?.statusCode;
                 const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
                 console.log(`[WhatsApp] Connection closed (code: ${statusCode}). Reconnecting: ${shouldReconnect}`);
@@ -161,6 +168,7 @@ async function startWhatsApp() {
                 }
             } else if (connection === "open") {
                 isConnected = true;
+                isSocketReadyForPairing = true;
                 activePairingCode = null;
                 console.log("[WhatsApp] >>> SUCCESS: WhatsApp Web Multi-Device is LIVE and Connected 24/7! <<<");
             }
@@ -221,6 +229,47 @@ async function startWhatsApp() {
     }
 }
 
+async function getOrWaitForPairingCode(phone, timeoutMs = 12000) {
+    const cleanPhone = (phone || BOT_PHONE).replace(/[^0-9]/g, "");
+    
+    // 1. If we already have a fresh pairing code (< 160s old)
+    const ageSeconds = (Date.now() - pairingCodeTimestamp) / 1000;
+    if (activePairingCode && ageSeconds < 160) {
+        return activePairingCode;
+    }
+
+    // 2. If socket is ready right now, request directly
+    if (sock && isSocketReadyForPairing && !sock.authState.creds.registered) {
+        try {
+            const code = await sock.requestPairingCode(cleanPhone);
+            activePairingCode = code;
+            pairingCodeTimestamp = Date.now();
+            return code;
+        } catch (e) {
+            console.error("[WhatsApp] Direct requestPairingCode failed, waiting for next cycle:", e.message);
+        }
+    }
+
+    // 3. Otherwise, await next ready event or reconnect
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+            const idx = pendingCodeResolvers.indexOf(resolve);
+            if (idx !== -1) pendingCodeResolvers.splice(idx, 1);
+            resolve(activePairingCode || null);
+        }, timeoutMs);
+
+        pendingCodeResolvers.push((code) => {
+            clearTimeout(timer);
+            resolve(code);
+        });
+
+        // Trigger restart if socket died
+        if (!sock || !isSocketReadyForPairing) {
+            startWhatsApp();
+        }
+    });
+}
+
 // Local HTTP Control Server for FastAPI
 const server = http.createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
@@ -232,7 +281,7 @@ const server = http.createServer(async (req, res) => {
         const expiresIn = Math.max(0, Math.floor(180 - (Date.now() - pairingCodeTimestamp) / 1000));
         res.writeHead(200);
         return res.end(JSON.stringify({
-            status: isConnected ? "online" : "waiting_for_link",
+            status: isConnected ? "online" : (activePairingCode && expiresIn > 0 ? "code_ready" : "waiting_for_link"),
             connected: isConnected,
             bot_phone: BOT_PHONE,
             master_admin: "Khxzi (+968 95956361)",
@@ -263,7 +312,7 @@ const server = http.createServer(async (req, res) => {
                 }));
             }
 
-            const code = await requestOfficialPairingCode(phone);
+            const code = await getOrWaitForPairingCode(phone);
             if (code) {
                 res.writeHead(200);
                 return res.end(JSON.stringify({
@@ -282,7 +331,7 @@ const server = http.createServer(async (req, res) => {
                 res.writeHead(500);
                 return res.end(JSON.stringify({
                     success: false,
-                    error: "Could not request pairing code. Check if WhatsApp is already linked or retry in 5s."
+                    error: "WhatsApp gateway is initializing. Retry in 3 seconds."
                 }));
             }
         });
