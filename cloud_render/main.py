@@ -99,6 +99,10 @@ class ConnectionHub:
         self.pc_worker_info: Dict[str, Any] = {}
         self.pc_last_seen: float = 0.0
 
+        self.y9a_worker_ws: Optional[WebSocket] = None
+        self.y9a_worker_info: Dict[str, Any] = {}
+        self.y9a_last_seen: float = 0.0
+
         # Android clients: client_id -> WebSocket
         self.android_clients: Dict[str, WebSocket] = {}
         self.android_client_info: Dict[str, Dict[str, Any]] = {}
@@ -112,6 +116,11 @@ class ConnectionHub:
         # Consider online if pinged within the last 30 minutes
         return (time.time() - self.pc_last_seen) < 1800
 
+    def is_y9a_online(self) -> bool:
+        if self.y9a_worker_ws is None:
+            return False
+        return (time.time() - self.y9a_last_seen) < 1800
+
     async def register_pc_worker(self, websocket: WebSocket, metadata: Dict[str, Any]):
         self.pc_worker_ws = websocket
         self.pc_worker_info = metadata
@@ -122,6 +131,17 @@ class ConnectionHub:
         self.pc_worker_ws = None
         self.pc_worker_info = {}
         logger.warning("[PC Worker Disconnected]")
+
+    async def register_y9a_worker(self, websocket: WebSocket, metadata: Dict[str, Any]):
+        self.y9a_worker_ws = websocket
+        self.y9a_worker_info = metadata
+        self.y9a_last_seen = time.time()
+        logger.info(f"[Y9a Worker Connected] Metadata: {metadata}")
+
+    def unregister_y9a_worker(self):
+        self.y9a_worker_ws = None
+        self.y9a_worker_info = {}
+        logger.warning("[Y9a Worker Disconnected]")
 
     async def register_android_client(self, client_id: str, websocket: WebSocket, metadata: Dict[str, Any]):
         self.android_clients[client_id] = websocket
@@ -146,6 +166,17 @@ class ConnectionHub:
             self.unregister_pc_worker()
             return False
 
+    async def send_to_y9a(self, envelope: BaseEnvelope) -> bool:
+        if not self.y9a_worker_ws:
+            return False
+        try:
+            await self.y9a_worker_ws.send_text(envelope.model_dump_json())
+            return True
+        except Exception as e:
+            logger.error(f"Failed to send to Y9a Worker: {e}")
+            self.unregister_y9a_worker()
+            return False
+
     async def send_to_android(self, envelope: BaseEnvelope, client_id: Optional[str] = None):
         if client_id and client_id in self.android_clients:
             try:
@@ -165,15 +196,22 @@ class ConnectionHub:
             for cid in dead_clients:
                 self.unregister_android_client(cid)
 
-    async def dispatch_tool_to_pc(self, request: ToolCallRequestPayload) -> ToolCallResponsePayload:
-        """Sends tool call to PC Worker and awaits the correlated response."""
-        if not self.is_pc_online() or not self.pc_worker_ws:
+    async def _dispatch_tool_to_worker(
+        self,
+        request: ToolCallRequestPayload,
+        target_device: DeviceType,
+        online: bool,
+        send_fn,
+        label: str
+    ) -> ToolCallResponsePayload:
+        """Shared dispatcher sending a tool call to a worker node and awaiting its response."""
+        if not online:
             return ToolCallResponsePayload(
                 call_id=request.call_id,
                 session_id=request.session_id,
                 tool_name=request.tool_name,
                 success=False,
-                error="PC Worker is offline. Local SQLite vault and Windows tools unreachable."
+                error=f"{label} is offline."
             )
 
         loop = asyncio.get_running_loop()
@@ -183,12 +221,12 @@ class ConnectionHub:
         envelope = BaseEnvelope(
             message_type=MessageType.TOOL_CALL_REQUEST,
             source_device=DeviceType.CLOUD_RELAY,
-            target_device=DeviceType.PC_WORKER,
+            target_device=target_device,
             session_id=request.session_id,
             payload=request.model_dump()
         )
 
-        sent = await self.send_to_pc(envelope)
+        sent = await send_fn(envelope)
         if not sent:
             self.pending_tool_calls.pop(request.call_id, None)
             return ToolCallResponsePayload(
@@ -196,24 +234,42 @@ class ConnectionHub:
                 session_id=request.session_id,
                 tool_name=request.tool_name,
                 success=False,
-                error="Failed to send tool request to PC Worker over WebSocket."
+                error=f"Failed to send tool request to {label} over WebSocket."
             )
 
         try:
-            # Await tool response with specified timeout
             timeout = request.timeout_seconds or 120
-            res = await asyncio.wait_for(future, timeout=float(timeout))
-            return res
+            return await asyncio.wait_for(future, timeout=float(timeout))
         except asyncio.TimeoutError:
             return ToolCallResponsePayload(
                 call_id=request.call_id,
                 session_id=request.session_id,
                 tool_name=request.tool_name,
                 success=False,
-                error=f"Tool execution on PC Worker timed out after {request.timeout_seconds} seconds."
+                error=f"Tool execution on {label} timed out after {request.timeout_seconds} seconds."
             )
         finally:
             self.pending_tool_calls.pop(request.call_id, None)
+
+    async def dispatch_tool_to_pc(self, request: ToolCallRequestPayload) -> ToolCallResponsePayload:
+        """Sends tool call to PC Worker and awaits the correlated response."""
+        return await self._dispatch_tool_to_worker(
+            request=request,
+            target_device=DeviceType.PC_WORKER,
+            online=self.is_pc_online() and self.pc_worker_ws is not None,
+            send_fn=self.send_to_pc,
+            label="PC Worker"
+        )
+
+    async def dispatch_tool_to_y9a(self, request: ToolCallRequestPayload) -> ToolCallResponsePayload:
+        """Sends tool call to Huawei Y9a Worker and awaits the correlated response."""
+        return await self._dispatch_tool_to_worker(
+            request=request,
+            target_device=DeviceType.Y9A_WORKER,
+            online=self.is_y9a_online() and self.y9a_worker_ws is not None,
+            send_fn=self.send_to_y9a,
+            label="Huawei Y9a Worker"
+        )
 
     def resolve_tool_call(self, response: ToolCallResponsePayload):
         """Resolves the pending future for a completed tool call."""
@@ -823,6 +879,186 @@ async def api_get_pc_notifications(since: float = 0.0):
     return {"notifications": fresh, "server_time": time.time()}
 
 
+# =====================================================================
+# HUAWEI Y9A HEADLESS WORKER NODE APIS (CLOUD RELAY BRIDGE)
+# =====================================================================
+
+Y9A_REMOTE_TASKS: Dict[str, Dict[str, Any]] = {}
+
+
+@app.get("/api/y9a/health")
+async def api_y9a_health():
+    """Returns live telemetry and status for the connected Huawei Y9a headless node."""
+    return {
+        "online": hub.is_y9a_online(),
+        "last_seen_seconds_ago": round(time.time() - hub.y9a_last_seen, 1) if hub.y9a_last_seen > 0 else None,
+        "metadata": hub.y9a_worker_info,
+    }
+
+
+@app.get("/api/y9a/screen")
+async def api_y9a_screen(quality: int = 60, width: int = 720, save: bool = False):
+    """Captures a live frame from Huawei Y9a MediaProjection virtual display."""
+    if not hub.is_y9a_online():
+        return JSONResponse(status_code=503, content={"success": False, "error": "Huawei Y9a Worker is offline."})
+
+    res = await hub.dispatch_tool_to_y9a(
+        ToolCallRequestPayload(
+            call_id=f"y9a_scr_{uuid.uuid4().hex[:8]}",
+            session_id="y9a_screen",
+            tool_name="capture_screen",
+            arguments={"quality": quality, "max_width": width, "save": save},
+            timeout_seconds=12
+        )
+    )
+    if not res.success or not isinstance(res.result, dict):
+        return JSONResponse(status_code=500, content={"success": False, "error": res.error or "Y9a screen capture failed"})
+    return res.result
+
+
+@app.post("/api/y9a/input")
+async def api_y9a_input(data: Dict[str, Any] = Body(...)):
+    """Forwards touch tap, swipe, text injection, or hardware button trigger to Huawei Y9a."""
+    if not hub.is_y9a_online():
+        raise HTTPException(status_code=503, detail="Huawei Y9a Worker is offline")
+
+    input_type = (data.get("type") or "tap").lower()
+    tool_map = {
+        "tap": ("remote_tap", {"x_norm": float(data.get("x_norm", 0.5)), "y_norm": float(data.get("y_norm", 0.5))}),
+        "swipe": ("remote_swipe", {
+            "x1_norm": float(data.get("x1_norm", 0.5)),
+            "y1_norm": float(data.get("y1_norm", 0.7)),
+            "x2_norm": float(data.get("x2_norm", 0.5)),
+            "y2_norm": float(data.get("y2_norm", 0.3)),
+            "duration_ms": int(data.get("duration_ms", 280)),
+        }),
+        "keys": ("remote_keys", {"text": data.get("text", ""), "press_enter": bool(data.get("press_enter", True))}),
+        "hardware_key": ("hardware_key", {"key": str(data.get("key", "HOME")).upper()}),
+    }
+    tool_name, args = tool_map.get(input_type, tool_map["tap"])
+    res = await hub.dispatch_tool_to_y9a(
+        ToolCallRequestPayload(
+            call_id=f"y9a_in_{uuid.uuid4().hex[:8]}",
+            session_id="y9a_input",
+            tool_name=tool_name,
+            arguments=args,
+            timeout_seconds=12
+        )
+    )
+    return {"success": res.success, "result": res.result, "error": res.error}
+
+
+@app.get("/api/y9a/files")
+async def api_y9a_files(path: str = "~/server/apks"):
+    """Lists files/APKs inside Termux ~/server/apks or shared storage on Huawei Y9a."""
+    if not hub.is_y9a_online():
+        return JSONResponse(status_code=503, content={"success": False, "error": "Huawei Y9a Worker is offline"})
+    res = await hub.dispatch_tool_to_y9a(
+        ToolCallRequestPayload(
+            call_id=f"y9a_fs_{uuid.uuid4().hex[:8]}",
+            session_id="y9a_files",
+            tool_name="list_files",
+            arguments={"path": path},
+            timeout_seconds=15
+        )
+    )
+    if res.success and isinstance(res.result, dict):
+        return res.result
+    return {"success": False, "error": res.error or "Failed listing Y9a files"}
+
+
+async def _run_y9a_task_bg(task_id: str, prompt: str):
+    """Translates natural language or direct bash commands into Y9a Termux execution and sends push alert."""
+    Y9A_REMOTE_TASKS[task_id]["status"] = "running"
+    try:
+        shell_cmd = prompt.strip()
+        if shell_cmd.startswith("bash:"):
+            shell_cmd = shell_cmd[5:].strip()
+        elif shell_cmd.startswith("$"):
+            shell_cmd = shell_cmd[1:].strip()
+        else:
+            # Ask OpenRouter fast model to convert the user's request into a single Termux bash command
+            llm_body = {
+                "model": "qwen/qwen-2.5-7b-instruct",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Convert the user request for an Android 10 Termux server node (Huawei Y9a, user u0_a134, "
+                            "home ~/server, apks ~/server/apks, shared ~/storage/shared, tmux session jarvis) into a single "
+                            "safe bash command. Return ONLY the bash command, no markdown fences, no explanation."
+                        )
+                    },
+                    {"role": "user", "content": prompt}
+                ],
+                "temperature": 0.1
+            }
+            headers = {"Authorization": f"Bearer {router.openrouter_api_key}", "Content-Type": "application/json"}
+            resp = await router.http_client.post("https://openrouter.ai/api/v1/chat/completions", json=llm_body, headers=headers)
+            if resp.status_code == 200:
+                raw_cmd = resp.json()["choices"][0]["message"]["content"].strip()
+                shell_cmd = raw_cmd.strip("`").replace("bash\n", "").strip()
+
+        res = await hub.dispatch_tool_to_y9a(
+            ToolCallRequestPayload(
+                call_id=f"y9a_cmd_{uuid.uuid4().hex[:8]}",
+                session_id=task_id,
+                tool_name="exec_termux",
+                arguments={"command": shell_cmd},
+                timeout_seconds=60
+            )
+        )
+        stdout = ""
+        if res.success and isinstance(res.result, dict):
+            stdout = (res.result.get("stdout") or "") + (res.result.get("stderr") or "")
+        summary = f"$ {shell_cmd}\n{stdout.strip() or res.error or 'Done.'}"
+        status = "completed" if res.success else "failed"
+        Y9A_REMOTE_TASKS[task_id].update({
+            "status": status,
+            "summary": summary[:1600],
+            "completed_at": time.time(),
+        })
+        await _push_pc_notification_to_mobile(
+            title="Huawei Y9a Task Complete" if status == "completed" else "Huawei Y9a Task Failed",
+            message=summary[:240],
+            task_id=task_id,
+            status=status,
+        )
+    except Exception as e:
+        Y9A_REMOTE_TASKS[task_id].update({"status": "failed", "summary": str(e), "completed_at": time.time()})
+        await _push_pc_notification_to_mobile("Huawei Y9a Task Error", str(e)[:200], task_id, "failed")
+
+
+@app.post("/api/y9a/task")
+async def api_submit_y9a_task(data: Dict[str, Any] = Body(...)):
+    """Submits a remote task or bash command to the Huawei Y9a headless node."""
+    prompt = (data.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Prompt is required")
+    task_id = f"y9atask_{uuid.uuid4().hex[:8]}"
+    run_async = bool(data.get("run_async", True))
+    Y9A_REMOTE_TASKS[task_id] = {
+        "task_id": task_id,
+        "prompt": prompt,
+        "status": "queued",
+        "summary": "Dispatching to Huawei Y9a...",
+        "created_at": time.time(),
+        "completed_at": None,
+    }
+    if run_async:
+        asyncio.create_task(_run_y9a_task_bg(task_id, prompt))
+        return {"accepted": True, "task_id": task_id, "status": "running"}
+    await _run_y9a_task_bg(task_id, prompt)
+    return Y9A_REMOTE_TASKS[task_id]
+
+
+@app.get("/api/y9a/tasks")
+async def api_list_y9a_tasks():
+    """Returns recent Huawei Y9a tasks newest first."""
+    items = sorted(Y9A_REMOTE_TASKS.values(), key=lambda x: x.get("created_at", 0), reverse=True)
+    return {"tasks": items[:25]}
+
+
 @app.get("/health")
 async def health_check():
     """
@@ -836,6 +1072,11 @@ async def health_check():
             "online": hub.is_pc_online(),
             "last_seen_seconds_ago": round(time.time() - hub.pc_last_seen, 1) if hub.pc_last_seen > 0 else None,
             "metadata": hub.pc_worker_info
+        },
+        "y9a_worker": {
+            "online": hub.is_y9a_online(),
+            "last_seen_seconds_ago": round(time.time() - hub.y9a_last_seen, 1) if hub.y9a_last_seen > 0 else None,
+            "metadata": hub.y9a_worker_info
         },
         "android_clients": {
             "count": len(hub.android_clients),
@@ -1198,6 +1439,16 @@ async def unified_websocket_endpoint(websocket: WebSocket):
                     payload={"step": "SYSTEM_UPDATE", "detail": "PC Worker (Windows 11) is now ONLINE."}
                 )
             )
+        elif device_type == DeviceType.Y9A_WORKER:
+            await hub.register_y9a_worker(websocket, auth_payload.metadata)
+            await hub.send_to_android(
+                BaseEnvelope(
+                    message_type=MessageType.AGENT_PROGRESS,
+                    source_device=DeviceType.CLOUD_RELAY,
+                    target_device=DeviceType.ANDROID_CLIENT,
+                    payload={"step": "SYSTEM_UPDATE", "detail": "Huawei Y9a Worker Node is now ONLINE."}
+                )
+            )
         elif device_type == DeviceType.ANDROID_CLIENT:
             await hub.register_android_client(client_id, websocket, auth_payload.metadata)
 
@@ -1210,7 +1461,8 @@ async def unified_websocket_endpoint(websocket: WebSocket):
                 payload={
                     "status": "authenticated",
                     "client_id": client_id,
-                    "pc_worker_online": hub.is_pc_online()
+                    "pc_worker_online": hub.is_pc_online(),
+                    "y9a_worker_online": hub.is_y9a_online()
                 }
             ).model_dump_json()
         )
@@ -1224,6 +1476,8 @@ async def unified_websocket_endpoint(websocket: WebSocket):
             # Update keepalive timestamp
             if device_type == DeviceType.PC_WORKER:
                 hub.pc_last_seen = time.time()
+            elif device_type == DeviceType.Y9A_WORKER:
+                hub.y9a_last_seen = time.time()
 
             # Handle Heartbeat
             if msg.message_type == MessageType.HEARTBEAT:
@@ -1235,17 +1489,25 @@ async def unified_websocket_endpoint(websocket: WebSocket):
                             health.setdefault("cpu", {})["utilization_percent"] = sh["cpu_pct"]
                         if "ram_pct" in sh:
                             health.setdefault("ram", {})["percent"] = sh["ram_pct"]
+                elif device_type == DeviceType.Y9A_WORKER and isinstance(msg.payload, dict):
+                    sh = msg.payload.get("system_health") or {}
+                    if isinstance(sh, dict):
+                        hub.y9a_worker_info["health"] = sh
                 await websocket.send_text(
                     BaseEnvelope(
                         message_type=MessageType.HEARTBEAT_ACK,
                         source_device=DeviceType.CLOUD_RELAY,
                         target_device=device_type,
-                        payload={"timestamp": time.time(), "pc_online": hub.is_pc_online()}
+                        payload={
+                            "timestamp": time.time(),
+                            "pc_online": hub.is_pc_online(),
+                            "y9a_online": hub.is_y9a_online()
+                        }
                     ).model_dump_json()
                 )
                 continue
 
-            # Handle Tool Response from PC Worker
+            # Handle Tool Response from PC or Y9a Worker
             elif msg.message_type == MessageType.TOOL_CALL_RESPONSE:
                 tool_res = ToolCallResponsePayload(**msg.payload)
                 hub.resolve_tool_call(tool_res)
@@ -1305,6 +1567,16 @@ async def unified_websocket_endpoint(websocket: WebSocket):
                     source_device=DeviceType.CLOUD_RELAY,
                     target_device=DeviceType.ANDROID_CLIENT,
                     payload={"step": "SYSTEM_UPDATE", "detail": "PC Worker (Windows 11) is now OFFLINE."}
+                )
+            )
+        elif device_type == DeviceType.Y9A_WORKER:
+            hub.unregister_y9a_worker()
+            await hub.send_to_android(
+                BaseEnvelope(
+                    message_type=MessageType.AGENT_PROGRESS,
+                    source_device=DeviceType.CLOUD_RELAY,
+                    target_device=DeviceType.ANDROID_CLIENT,
+                    payload={"step": "SYSTEM_UPDATE", "detail": "Huawei Y9a Worker Node is now OFFLINE."}
                 )
             )
         elif device_type == DeviceType.ANDROID_CLIENT:

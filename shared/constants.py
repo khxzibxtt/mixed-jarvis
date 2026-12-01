@@ -9,6 +9,7 @@ class DeviceType(str, Enum):
     CLOUD = "CLOUD"
     CLOUD_RELAY = "CLOUD_RELAY"
     PC_WORKER = "PC_WORKER"
+    Y9A_WORKER = "Y9A_WORKER"
     ANDROID_CLIENT = "ANDROID_CLIENT"
     UNKNOWN = "UNKNOWN"
 
