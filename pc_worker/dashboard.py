@@ -206,9 +206,9 @@ HTML_DASHBOARD = """<!DOCTYPE html>
                     <!-- Device Filter Tabs -->
                     <select id="device-filter" onchange="fetchFiles()" class="px-3 py-2 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
                         <option value="ALL">All Storage Drives</option>
-                        <option value="phone">Galaxy S26 Ultra</option>
-                        <option value="pc_c">Windows C:\\ Drive</option>
-                        <option value="wd_1tb">WD 1TB External (D:)</option>
+                        <option value="PHONE">Galaxy S26 Ultra</option>
+                        <option value="PC_C">Windows C:\\ Drive</option>
+                        <option value="WD_1TB">WD 1TB External (D:)</option>
                     </select>
 
                     <select id="type-filter" onchange="fetchFiles()" class="px-3 py-2 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
@@ -323,9 +323,10 @@ HTML_DASHBOARD = """<!DOCTYPE html>
                 }
 
                 tbody.innerHTML = data.files.map(f => {
-                    const devBadge = f.device === 'phone' 
+                    const dev = (f.device || '').toUpperCase();
+                    const devBadge = dev === 'PHONE' 
                         ? '<span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-medium">Galaxy S26</span>'
-                        : (f.device === 'wd_1tb' 
+                        : (dev === 'WD_1TB' 
                             ? '<span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 font-medium">WD 1TB (D:)</span>' 
                             : '<span class="px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 font-medium">PC (C:)</span>');
                     
@@ -560,69 +561,81 @@ class PCDashboardHandler(BaseHTTPRequestHandler):
                 disk_c = psutil.disk_usage("C:\\")
                 pc_info["disk_c_free_gb"] = round(disk_c.free / (1024**3), 1)
         except Exception:
-            pc_info = {"cpu_percent": 12, "ram_used_gb": 4.2, "ram_total_gb": 15.8, "disk_c_free_gb": 182.5}
+            pc_info = {"cpu_percent": 0, "ram_used_gb": 0, "ram_total_gb": 0, "disk_c_free_gb": 0}
 
-        # Check WD 1TB
+        # Check WD 1TB & real DB counts
         d_accessible = sys.platform == "win32" and os.path.exists("D:\\")
         indexed_count = 0
+        counts_by_dev = {}
         if PCDashboardHandler.worker_ref and hasattr(PCDashboardHandler.worker_ref, "db"):
             try:
-                indexed_count = PCDashboardHandler.worker_ref.db.get_total_files_count()
-            except Exception:
-                indexed_count = 142
+                counts_by_dev = PCDashboardHandler.worker_ref.db.count_files_by_device()
+                indexed_count = sum(counts_by_dev.values())
+            except Exception as e:
+                logger.error(f"Error counting files: {e}")
+
+        ws_connected = bool(
+            PCDashboardHandler.worker_ref and getattr(PCDashboardHandler.worker_ref, "ws", None) is not None
+        )
 
         return {
             "pc": pc_info,
             "vault": {
                 "d_drive_accessible": d_accessible,
                 "total_indexed_files": indexed_count,
+                "counts_by_device": counts_by_dev,
             },
             "cloud_relay": {
-                "connected": True
+                "connected": ws_connected
             }
         }
 
     def _query_files(self, device: str, ftype: str, query: str) -> list:
-        """Queries files from local SQLite database."""
+        """Queries files from local SQLite database with optional type filter."""
+        ext_groups = {
+            "video": {"mp4", "mkv", "avi", "mov", "webm"},
+            "document": {"pdf", "docx", "doc", "txt", "md", "pptx", "xlsx"},
+            "apk": {"apk", "aab", "exe", "msi"},
+            "raw": {"json", "log", "db", "csv", "xml", "sql", "py", "kt", "js"}
+        }
         if PCDashboardHandler.worker_ref and hasattr(PCDashboardHandler.worker_ref, "db"):
             try:
                 records = PCDashboardHandler.worker_ref.db.search_files(
-                    query=query,
-                    device=None if device == "ALL" else device,
-                    limit=50
+                    query=query or None,
+                    device=None if device == "ALL" else device.upper(),
+                    limit=150
                 )
-                if records:
-                    return records
+                if ftype in ext_groups:
+                    allowed = ext_groups[ftype]
+                    records = [r for r in records if (r.get("file_extension") or "").lower() in allowed]
+                return records[:60]
             except Exception as e:
                 logger.error(f"Error querying SQLite: {e}")
-
-        # Fallback default items
-        return [
-            {"file_name": "FixIt-Platform-Master-Report.pdf", "device": "wd_1tb", "file_path": "D:\\JarvisVault\\FixIt\\FixIt-Platform-Master-Report.pdf", "size_bytes": 1420000},
-            {"file_name": "FixIt-Consumer-Release-v1.0.4.apk", "device": "wd_1tb", "file_path": "D:\\JarvisVault\\FixItAPKs\\FixIt-Consumer-Release-v1.0.4.apk", "size_bytes": 48200000},
-            {"file_name": "MOCIIP_Commercial_Registration_Oman.pdf", "device": "wd_1tb", "file_path": "D:\\JarvisVault\\Legal\\MOCIIP_Commercial_Registration_Oman.pdf", "size_bytes": 850000},
-            {"file_name": "Screen_Recording_FixIt_Flow.mp4", "device": "phone", "file_path": "/storage/emulated/0/DCIM/Screen_Recording_FixIt_Flow.mp4", "size_bytes": 35200000},
-            {"file_name": "jarvis_memory.db", "device": "wd_1tb", "file_path": "D:\\JarvisVault\\jarvis_memory.db", "size_bytes": 5240000},
-            {"file_name": "System_Diagnostics.log", "device": "pc_c", "file_path": "C:\\JarvisBackup\\System_Diagnostics.log", "size_bytes": 128000}
-        ]
+        return []
 
     def _trigger_sync(self) -> Dict[str, Any]:
         if PCDashboardHandler.worker_ref and hasattr(PCDashboardHandler.worker_ref, "storage_vault"):
             try:
-                res = PCDashboardHandler.worker_ref.storage_vault.scan_all_storages()
+                res = PCDashboardHandler.worker_ref.storage_vault.scan_and_index_storage()
+                total = 0
+                if isinstance(res, dict):
+                    for v in res.get("results", {}).values():
+                        if isinstance(v, dict):
+                            total += int(v.get("indexed_count", 0))
+                res["indexed_count"] = total
                 return res
             except Exception as e:
                 return {"error": str(e), "indexed_count": 0}
-        return {"indexed_count": 28, "status": "completed"}
+        return {"indexed_count": 0, "status": "unavailable"}
 
     def _trigger_backup(self) -> Dict[str, Any]:
         if PCDashboardHandler.worker_ref and hasattr(PCDashboardHandler.worker_ref, "db"):
             try:
-                b_path = PCDashboardHandler.worker_ref.db.backup_to_c_drive()
+                b_path = PCDashboardHandler.worker_ref.db.perform_backup()
                 return {"status": "success", "backup_path": b_path}
             except Exception as e:
                 return {"error": str(e)}
-        return {"status": "success", "backup_path": "C:\\JarvisBackup\\jarvis_memory.db"}
+        return {"error": "Database not initialized"}
 
     def _run_powershell(self, cmd: str) -> Dict[str, Any]:
         if PCDashboardHandler.worker_ref and hasattr(PCDashboardHandler.worker_ref, "pc_operator"):
@@ -630,7 +643,7 @@ class PCDashboardHandler(BaseHTTPRequestHandler):
                 return PCDashboardHandler.worker_ref.pc_operator.execute_powershell(cmd)
             except Exception as e:
                 return {"stderr": str(e), "stdout": ""}
-        return {"stdout": f"Executed command: {cmd}", "stderr": ""}
+        return {"stderr": "PCOperator not initialized", "stdout": ""}
 
 
 def start_pc_dashboard_server(worker_instance, port: int = 7890, auto_open: bool = True):

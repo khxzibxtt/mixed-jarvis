@@ -10,12 +10,17 @@ import os
 import sys
 import time
 import json
+import base64
 import logging
 import asyncio
 import traceback
 from typing import Dict, Any, Optional
 import httpx
 import websockets
+try:
+    import psutil
+except ImportError:
+    psutil = None
 
 # Ensure execution directory and its parent directories are in sys.path
 _this_dir = os.path.dirname(os.path.abspath(__file__))
@@ -214,22 +219,29 @@ class PCWorkerDaemon:
     Main daemon running on Windows 11 Acer Aspire 3.
     """
 
-    def __init__(self):
+    def __init__(self, smoke_test: bool = False):
         self.db = DatabaseManager()
         self.storage_vault = StorageVaultTool(self.db)
         self.pc_operator = PCOperatorTool()
         self.personal_intel = PersonalIntelligenceEngine(self.db)
         self.ws: Optional[websockets.WebSocketClientProtocol] = None
         self.is_running = True
-        self.http_client = httpx.AsyncClient(timeout=30.0)
+        self.http_client = httpx.AsyncClient(timeout=30.0) if not smoke_test else None
+
+        # Verify dashboard module loads cleanly
+        try:
+            from dashboard import start_pc_dashboard_server
+        except (ImportError, ModuleNotFoundError):
+            from pc_worker.dashboard import start_pc_dashboard_server
+
+        if smoke_test:
+            self.dashboard_server = None
+            return
+
         self.perform_zero_config_setup()
 
         # Start Local PC Web Dashboard GUI on port 7890 (auto-opens in browser)
         try:
-            try:
-                from dashboard import start_pc_dashboard_server
-            except (ImportError, ModuleNotFoundError):
-                from pc_worker.dashboard import start_pc_dashboard_server
             self.dashboard_server = start_pc_dashboard_server(self, port=7890, auto_open=True)
         except Exception as e:
             logger.warning(f"Could not start local PC dashboard: {e}")
@@ -311,6 +323,58 @@ class PCWorkerDaemon:
         elif tool_name == "organize_fixit_apks":
             action = args.get("action", "COPY")
             return await asyncio.to_thread(self.storage_vault.organize_fixit_apks, action)
+
+        elif tool_name == "list_directory_live":
+            target_path = args.get("path") or (r"D:\JarvisVault" if os.path.exists(r"D:\JarvisVault") else os.path.expanduser("~"))
+            def _list_dir(p):
+                if not os.path.exists(p):
+                    return {"path": p, "exists": False, "entries": []}
+                entries = []
+                with os.scandir(p) as it:
+                    for entry in it:
+                        try:
+                            st = entry.stat()
+                            entries.append({
+                                "name": entry.name,
+                                "path": entry.path,
+                                "is_dir": entry.is_dir(),
+                                "size_bytes": st.st_size if not entry.is_dir() else 0,
+                                "modified_time": st.st_mtime,
+                                "extension": os.path.splitext(entry.name)[1].lstrip(".").lower() if not entry.is_dir() else "dir"
+                            })
+                        except Exception:
+                            pass
+                entries.sort(key=lambda x: (not x["is_dir"], x["name"].lower()))
+                return {"path": p, "exists": True, "entries": entries[:300]}
+            return await asyncio.to_thread(_list_dir, target_path)
+
+        elif tool_name == "read_file_preview":
+            file_path = args.get("file_path", "")
+            max_bytes = int(args.get("max_bytes", 8 * 1024 * 1024))
+            def _read_preview(fp, limit):
+                if not fp or not os.path.exists(fp) or os.path.isdir(fp):
+                    return {"error": f"File not found: {fp}"}
+                size = os.path.getsize(fp)
+                ext = os.path.splitext(fp)[1].lower()
+                text_exts = {".txt", ".log", ".json", ".py", ".kt", ".js", ".ts", ".md", ".csv", ".xml", ".yml", ".yaml", ".html", ".css", ".sql", ".env", ".bat", ".ps1"}
+                with open(fp, "rb") as f:
+                    raw = f.read(limit)
+                if ext in text_exts:
+                    return {
+                        "mode": "text",
+                        "file_name": os.path.basename(fp),
+                        "size_bytes": size,
+                        "truncated": size > limit,
+                        "content": raw.decode("utf-8", errors="replace")
+                    }
+                return {
+                    "mode": "base64",
+                    "file_name": os.path.basename(fp),
+                    "size_bytes": size,
+                    "truncated": size > limit,
+                    "data_base64": base64.b64encode(raw).decode("ascii")
+                }
+            return await asyncio.to_thread(_read_preview, file_path, max_bytes)
 
         # 2. PC Operator Tools
         elif tool_name == "execute_powershell":
@@ -505,7 +569,10 @@ class PCWorkerDaemon:
                     payload=HeartbeatPayload(
                         device_type=DeviceType.PC_WORKER,
                         timestamp=time.time(),
-                        system_health={"cpu_pct": psutil.cpu_percent(), "ram_pct": psutil.virtual_memory().percent}
+                        system_health={
+                            "cpu_pct": psutil.cpu_percent() if psutil else 0.0,
+                            "ram_pct": psutil.virtual_memory().percent if psutil else 0.0
+                        }
                     ).model_dump()
                 )
                 await ws.send(hb.model_dump_json())
@@ -642,6 +709,15 @@ class PCWorkerDaemon:
 
 
 def main():
+    if "--smoke-test" in sys.argv:
+        logger.info("Running PCWorkerDaemon smoke test...")
+        daemon = PCWorkerDaemon(smoke_test=True)
+        # Exercise key classes briefly
+        _ = daemon.pc_operator.get_pc_system_health()
+        _ = daemon.db.count_files_by_device()
+        logger.info("Smoke test PASSED.")
+        return
+
     daemon = PCWorkerDaemon()
     try:
         asyncio.run(daemon.start())

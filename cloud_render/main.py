@@ -8,6 +8,9 @@ import os
 import sys
 import time
 import json
+import uuid
+import base64
+import mimetypes
 import asyncio
 import logging
 from typing import Dict, Any, Optional, List
@@ -349,6 +352,268 @@ async def serve_download_file(filename: str):
         media_type = "application/json"
 
     return FileResponse(file_path, media_type=media_type, filename=filename)
+
+
+def _classify_ext(ext: str) -> str:
+    ext = (ext or "").lower().lstrip(".")
+    if ext in {"mp4", "mkv", "avi", "mov", "webm"}:
+        return "video"
+    if ext in {"pdf", "docx", "doc", "txt", "md", "pptx", "xlsx"}:
+        return "document"
+    if ext in {"apk", "aab", "exe", "msi"}:
+        return "apk"
+    return "raw"
+
+
+@app.get("/api/vault/files")
+async def api_vault_files(device: str = "ALL", ftype: str = "ALL", q: str = "", limit: int = 80):
+    """
+    Live Multi-Device Storage API.
+    If PC Worker is online, queries D:\\JarvisVault\\jarvis_memory.db across PHONE, PC_C, and WD_1TB.
+    Always includes hosted artifacts in cloud_render/downloads/ as well.
+    """
+    live_items: List[Dict[str, Any]] = []
+    pc_online = hub.is_pc_online()
+
+    if pc_online:
+        try:
+            res = await hub.dispatch_tool_to_pc(
+                ToolCallRequestPayload(
+                    call_id=f"web_files_{uuid.uuid4().hex[:8]}",
+                    session_id="web_vault",
+                    tool_name="search_unified_files",
+                    arguments={
+                        "query": q or None,
+                        "device_filter": None if device == "ALL" else device.upper(),
+                        "limit": limit
+                    },
+                    timeout_seconds=15
+                )
+            )
+            if res.success and isinstance(res.result, list):
+                for row in res.result:
+                    ext = row.get("file_extension") or os.path.splitext(row.get("file_name", ""))[1].lstrip(".")
+                    item_type = _classify_ext(ext)
+                    if ftype != "ALL" and item_type != ftype:
+                        continue
+                    fpath = row.get("file_path", "")
+                    dev = (row.get("device") or "WD_1TB").upper()
+                    live_items.append({
+                        "name": row.get("file_name") or os.path.basename(fpath),
+                        "device": dev,
+                        "device_label": "Galaxy S26 Ultra" if dev == "PHONE" else ("WD 1TB (D:)" if dev == "WD_1TB" else "Windows PC (C:)"),
+                        "type": item_type,
+                        "extension": ext,
+                        "path": fpath,
+                        "size_bytes": row.get("size_bytes", 0),
+                        "url": f"/api/vault/preview?path={fpath}",
+                        "source": "live_pc"
+                    })
+        except Exception as e:
+            logger.warning(f"Live vault query failed: {e}")
+
+    # Include hosted downloads in cloud_render/downloads
+    hosted_items: List[Dict[str, Any]] = []
+    if os.path.exists(DOWNLOADS_DIR):
+        for fname in os.listdir(DOWNLOADS_DIR):
+            fp = os.path.join(DOWNLOADS_DIR, fname)
+            if not os.path.isfile(fp):
+                continue
+            ext = os.path.splitext(fname)[1].lstrip(".")
+            item_type = _classify_ext(ext)
+            if q and q.lower() not in fname.lower():
+                continue
+            if ftype != "ALL" and item_type != ftype:
+                continue
+            dev = "PHONE" if fname == "JARVIS.apk" else "WD_1TB"
+            if device != "ALL" and dev != device.upper():
+                continue
+            hosted_items.append({
+                "name": fname,
+                "device": dev,
+                "device_label": "Cloud Hosted • Galaxy S26" if dev == "PHONE" else "Cloud Hosted • WD 1TB",
+                "type": item_type,
+                "extension": ext,
+                "path": f"/downloads/{fname}",
+                "size_bytes": os.path.getsize(fp),
+                "url": f"/downloads/{fname}",
+                "source": "cloud_hosted"
+            })
+
+    return {
+        "pc_online": pc_online,
+        "phone_online": len(hub.android_clients) > 0,
+        "count": len(live_items) + len(hosted_items),
+        "files": hosted_items + live_items
+    }
+
+
+@app.get("/api/vault/dir")
+async def api_vault_list_dir(path: str = ""):
+    """Browses any directory live on Windows PC C: or 1TB WD Drive D: via PC Worker."""
+    if not hub.is_pc_online():
+        return JSONResponse(status_code=503, content={"error": "PC Worker is offline. Start MixedJarvisWorker.exe on PC."})
+    res = await hub.dispatch_tool_to_pc(
+        ToolCallRequestPayload(
+            call_id=f"web_dir_{uuid.uuid4().hex[:8]}",
+            session_id="web_vault",
+            tool_name="list_directory_live",
+            arguments={"path": path},
+            timeout_seconds=15
+        )
+    )
+    if not res.success:
+        raise HTTPException(status_code=500, detail=res.error or "Directory listing failed")
+    return res.result
+
+
+@app.get("/api/vault/preview")
+async def api_vault_preview_file(path: str, mode: str = "auto", download: bool = False):
+    """
+    Streams/previews ANY file (video, PDF, raw text/JSON/code, image) directly from PC or 1TB WD Drive over WebSocket.
+    """
+    if not hub.is_pc_online():
+        raise HTTPException(status_code=503, detail="PC Worker is offline. Connect MixedJarvisWorker.exe to view live PC/1TB files.")
+
+    res = await hub.dispatch_tool_to_pc(
+        ToolCallRequestPayload(
+            call_id=f"web_prev_{uuid.uuid4().hex[:8]}",
+            session_id="web_vault",
+            tool_name="read_file_preview",
+            arguments={"file_path": path, "max_bytes": 10 * 1024 * 1024},
+            timeout_seconds=30
+        )
+    )
+    if not res.success or not isinstance(res.result, dict):
+        raise HTTPException(status_code=500, detail=res.error or "Failed to read file")
+
+    data = res.result
+    if "error" in data:
+        raise HTTPException(status_code=404, detail=data["error"])
+
+    if mode == "json":
+        return data
+
+    fname = data.get("file_name", os.path.basename(path))
+    guessed_mime, _ = mimetypes.guess_type(fname)
+    mime = guessed_mime or "application/octet-stream"
+
+    if data.get("mode") == "text":
+        raw_bytes = data.get("content", "").encode("utf-8")
+        headers = {"Content-Disposition": f'attachment; filename="{fname}"'} if download else {}
+        return Response(content=raw_bytes, media_type=mime if not download else "application/octet-stream", headers=headers)
+
+    raw_bytes = base64.b64decode(data.get("data_base64", ""))
+    headers = {"Content-Disposition": f'attachment; filename="{fname}"'} if download else {"Content-Disposition": f'inline; filename="{fname}"'}
+    return Response(content=raw_bytes, media_type=mime, headers=headers)
+
+
+@app.post("/api/vault/scan")
+async def api_vault_scan():
+    """Triggers a live rescan of PC C:, 1TB WD Drive D:, and connected Android phone."""
+    # Trigger native Android bridge scan if phone is connected
+    if hub.android_clients:
+        await hub.send_to_android(
+            BaseEnvelope(
+                message_type=MessageType.MOBILE_SCAN_REQUEST,
+                source_device=DeviceType.CLOUD_RELAY,
+                target_device=DeviceType.ANDROID_CLIENT,
+                payload={"requested_by": "web_portal"}
+            )
+        )
+    if not hub.is_pc_online():
+        return {"success": False, "phone_scan_triggered": bool(hub.android_clients), "error": "PC Worker is offline"}
+
+    res = await hub.dispatch_tool_to_pc(
+        ToolCallRequestPayload(
+            call_id=f"web_scan_{uuid.uuid4().hex[:8]}",
+            session_id="web_vault",
+            tool_name="scan_and_index_storage",
+            arguments={},
+            timeout_seconds=60
+        )
+    )
+    return {"success": res.success, "result": res.result, "error": res.error, "phone_scan_triggered": bool(hub.android_clients)}
+
+
+@app.post("/api/legal/create")
+async def api_create_legal_document_page(data: Dict[str, Any] = Body(...)):
+    """
+    Creates and persists a standalone Legal / Document page with printable PDF export
+    and multi-format downloads, served at /p/{slug} and listed on /legal.
+    """
+    title = (data.get("title") or "Untitled Legal Document").strip()
+    category = (data.get("category") or "Legal Agreement").strip()
+    body_text = (data.get("content") or "").strip()
+    slug = (data.get("slug") or f"doc-{uuid.uuid4().hex[:6]}").strip().lower().replace(" ", "-")
+    raw_html_body = body_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{title} — Official Legal Document</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {{
+            .no-print {{ display: none !important; }}
+            body {{ background: #fff !important; color: #000 !important; }}
+        }}
+    </style>
+</head>
+<body class="bg-[#050811] text-slate-100 min-h-screen p-6">
+    <div class="max-w-4xl mx-auto space-y-6">
+        <div class="no-print flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 p-4 rounded-2xl">
+            <a href="/legal" class="text-xs font-semibold text-cyan-400 hover:underline">&larr; Back to Legal Hub</a>
+            <div class="flex items-center gap-2">
+                <button onclick="window.print()" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold rounded-xl">Download / Print PDF</button>
+                <a href="data:text/plain;charset=utf-8,{body_text.replace('%', '%25').replace('#', '%23').replace(chr(10), '%0A')}" download="{slug}.txt" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl">Download TXT</a>
+                <a href="data:text/html;charset=utf-8," onclick="this.href='data:text/html;charset=utf-8,'+encodeURIComponent(document.documentElement.outerHTML)" download="{slug}.html" class="px-4 py-2 bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 text-xs font-bold rounded-xl">Download HTML</a>
+            </div>
+        </div>
+        <article class="bg-slate-900/80 border border-slate-800 rounded-2xl p-8 space-y-4 shadow-2xl">
+            <div class="border-b border-slate-800 pb-4">
+                <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-400">{category}</span>
+                <h1 class="text-2xl font-black text-white mt-1">{title}</h1>
+            </div>
+            <div class="text-sm text-slate-300 leading-relaxed">{raw_html_body}</div>
+        </article>
+    </div>
+</body>
+</html>"""
+
+    PUBLISHED_PAGES[slug] = {
+        "slug": slug,
+        "title": title,
+        "category": category,
+        "html_content": html,
+        "created_at": time.time()
+    }
+    try:
+        with open(os.path.join(PUBLISHED_PAGES_DIR, f"{slug}.html"), "w", encoding="utf-8") as f:
+            f.write(html)
+    except Exception as e:
+        logger.error(f"Failed saving legal doc page: {e}")
+
+    return {"success": True, "slug": slug, "url": f"/p/{slug}", "title": title}
+
+
+@app.get("/api/legal/list")
+async def api_list_legal_documents():
+    """Lists all persisted custom document pages on disk and in memory."""
+    docs = []
+    seen = set()
+    for slug, meta in PUBLISHED_PAGES.items():
+        docs.append({"slug": slug, "title": meta.get("title", slug), "url": f"/p/{slug}"})
+        seen.add(slug)
+    if os.path.exists(PUBLISHED_PAGES_DIR):
+        for fn in sorted(os.listdir(PUBLISHED_PAGES_DIR)):
+            if fn.endswith(".html"):
+                s = fn[:-5]
+                if s not in seen:
+                    docs.append({"slug": s, "title": s.replace("-", " ").title(), "url": f"/p/{s}"})
+    return {"documents": docs}
 
 
 @app.get("/health")

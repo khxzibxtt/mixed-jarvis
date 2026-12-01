@@ -131,26 +131,30 @@ def render_master_portal_html(
                 <div class="flex flex-wrap items-center gap-2">
                     <!-- Search Input -->
                     <div class="relative">
-                        <input id="web-search-input" onkeyup="filterFiles()" type="text" placeholder="Search across all 3 drives..." class="w-60 px-3.5 py-2 pl-9 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500">
+                        <input id="web-search-input" onkeyup="loadVaultFiles()" type="text" placeholder="Search across all 3 drives..." class="w-60 px-3.5 py-2 pl-9 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500">
                         <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </div>
 
                     <!-- Device Selector -->
-                    <select id="web-device-filter" onchange="filterFiles()" class="px-3 py-2 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+                    <select id="web-device-filter" onchange="loadVaultFiles()" class="px-3 py-2 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
                         <option value="ALL">All Storage Drives</option>
-                        <option value="phone">Galaxy S26 Ultra (/sdcard)</option>
-                        <option value="pc_c">Windows PC (C: Drive)</option>
-                        <option value="wd_1tb">WD 1TB External (D: Drive)</option>
+                        <option value="PHONE">Galaxy S26 Ultra (/sdcard)</option>
+                        <option value="PC_C">Windows PC (C: Drive)</option>
+                        <option value="WD_1TB">WD 1TB External (D: Drive)</option>
                     </select>
 
                     <!-- Type Filter -->
-                    <select id="web-type-filter" onchange="filterFiles()" class="px-3 py-2 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+                    <select id="web-type-filter" onchange="loadVaultFiles()" class="px-3 py-2 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
                         <option value="ALL">All File Formats</option>
                         <option value="video">Videos (MP4, MKV)</option>
                         <option value="document">Legal & Documents (PDF, DOCX)</option>
                         <option value="apk">Android APKs & Packages</option>
                         <option value="raw">Raw Data, JSON & Logs</option>
                     </select>
+
+                    <button onclick="triggerRemoteScan()" id="scan-btn" class="px-3.5 py-2 bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 rounded-xl text-xs font-semibold transition">
+                        Sync Drives
+                    </button>
                 </div>
             </div>
 
@@ -356,11 +360,20 @@ def render_master_portal_html(
                 let typeIcon = '';
                 let badgeColor = '';
                 let actionBtn = '';
+                const safeName = encodeURIComponent(item.name || '');
+                const safeUrl = item.source === 'live_pc'
+                    ? `/api/vault/preview?path=${{encodeURIComponent(item.path || '')}}`
+                    : (item.url || '#');
+                const dlUrl = item.source === 'live_pc'
+                    ? `/api/vault/preview?path=${{encodeURIComponent(item.path || '')}}&download=true`
+                    : safeUrl;
+                const sizeLabel = item.size || (item.size_bytes ? `${{(item.size_bytes / (1024 * 1024)).toFixed(2)}} MB` : '--');
+                const descText = item.desc || `Indexed from ${{item.device_label || item.device}}`;
 
                 if (item.type === 'video') {{
                     typeIcon = `<svg class="w-6 h-6 text-fuchsia-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
                     badgeColor = 'bg-fuchsia-500/10 text-fuchsia-400 border-fuchsia-500/20';
-                    actionBtn = `<button onclick="playVideo('${{item.name}}', '${{item.url}}', '${{item.size}}')" class="w-full py-2 bg-fuchsia-600/20 hover:bg-fuchsia-600/30 text-fuchsia-300 border border-fuchsia-500/30 rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                    actionBtn = `<button onclick="playVideo(decodeURIComponent('${{safeName}}'), '${{safeUrl}}', '${{sizeLabel}}')" class="w-full py-2 bg-fuchsia-600/20 hover:bg-fuchsia-600/30 text-fuchsia-300 border border-fuchsia-500/30 rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/></svg>
                         <span>Watch Video</span>
                     </button>`;
@@ -368,8 +381,8 @@ def render_master_portal_html(
                     typeIcon = `<svg class="w-6 h-6 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`;
                     badgeColor = 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20';
                     actionBtn = `<div class="grid grid-cols-2 gap-2">
-                        <button onclick="previewDoc('${{item.name}}', '${{item.url}}')" class="py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold text-xs transition">Preview</button>
-                        <a href="${{item.url}}" download class="py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-semibold text-xs transition text-center flex items-center justify-center gap-1">
+                        <button onclick="previewDoc(decodeURIComponent('${{safeName}}'), '${{safeUrl}}')" class="py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold text-xs transition">Preview</button>
+                        <a href="${{dlUrl}}" download class="py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-semibold text-xs transition text-center flex items-center justify-center gap-1">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                             <span>Download</span>
                         </a>
@@ -377,14 +390,14 @@ def render_master_portal_html(
                 }} else if (item.type === 'apk') {{
                     typeIcon = `<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>`;
                     badgeColor = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
-                    actionBtn = `<a href="${{item.url}}" download class="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-900/20">
+                    actionBtn = `<a href="${{dlUrl}}" download class="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-900/20">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                        <span>Install Android APK</span>
+                        <span>Download Package</span>
                     </a>`;
                 }} else {{
                     typeIcon = `<svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>`;
                     badgeColor = 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
-                    actionBtn = `<button onclick="inspectRaw('${{item.name}}', '${{item.path}}')" class="w-full py-2 bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                    actionBtn = `<button onclick="inspectRaw(decodeURIComponent('${{safeName}}'), '${{encodeURIComponent(item.path || '')}}', '${{item.source || 'fallback'}}')" class="w-full py-2 bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                         <span>Inspect Raw Data</span>
                     </button>`;
@@ -401,17 +414,17 @@ def render_master_portal_html(
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${{badgeColor}} uppercase">
                                     ${{item.type}}
                                 </span>
-                                <span class="text-xs font-mono text-slate-400 font-bold">${{item.size}}</span>
+                                <span class="text-xs font-mono text-slate-400 font-bold">${{sizeLabel}}</span>
                             </div>
                         </div>
 
                         <h4 class="font-bold text-sm text-white mb-1 truncate" title="${{item.name}}">${{item.name}}</h4>
-                        <p class="text-xs text-slate-400 line-clamp-2 mb-3">${{item.desc}}</p>
+                        <p class="text-xs text-slate-400 line-clamp-2 mb-3">${{descText}}</p>
                         
                         <div class="bg-[#050811] p-2.5 rounded-xl border border-slate-800/80 mb-4 text-[11px] font-mono text-slate-400 space-y-1">
                             <div class="flex justify-between">
                                 <span class="text-slate-500">Device:</span>
-                                <span class="text-cyan-400 font-semibold">${{item.device_label}}</span>
+                                <span class="text-cyan-400 font-semibold">${{item.device_label || item.device}}</span>
                             </div>
                             <div class="flex justify-between truncate" title="${{item.path}}">
                                 <span class="text-slate-500">Path:</span>
@@ -428,19 +441,48 @@ def render_master_portal_html(
             }}).join('');
         }}
 
-        function filterFiles() {{
-            const q = document.getElementById('web-search-input').value.toLowerCase();
+        async function loadVaultFiles() {{
+            const q = document.getElementById('web-search-input').value;
             const dev = document.getElementById('web-device-filter').value;
             const typ = document.getElementById('web-type-filter').value;
-
+            try {{
+                const res = await fetch(`/api/vault/files?device=${{encodeURIComponent(dev)}}&ftype=${{encodeURIComponent(typ)}}&q=${{encodeURIComponent(q)}}`);
+                const data = await res.json();
+                const badge = document.getElementById('pc-status-badge');
+                if (badge) {{
+                    badge.textContent = data.pc_online ? 'ONLINE (24/7)' : 'READY / STANDBY';
+                    badge.className = data.pc_online
+                        ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400'
+                        : 'px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-400';
+                }}
+                if (data.files && data.files.length > 0) {{
+                    renderFileCards(data.files);
+                    return;
+                }}
+            }} catch (e) {{
+                console.warn('Live vault API fallback:', e);
+            }}
+            const ql = q.toLowerCase();
             const filtered = MASTER_FILES.filter(f => {{
-                const matchQ = f.name.toLowerCase().includes(q) || f.desc.toLowerCase().includes(q) || f.path.toLowerCase().includes(q);
-                const matchDev = dev === 'ALL' || f.device === dev;
+                const matchQ = f.name.toLowerCase().includes(ql) || f.desc.toLowerCase().includes(ql) || f.path.toLowerCase().includes(ql);
+                const matchDev = dev === 'ALL' || f.device.toUpperCase() === dev.toUpperCase();
                 const matchTyp = typ === 'ALL' || f.type === typ;
                 return matchQ && matchDev && matchTyp;
             }});
-
             renderFileCards(filtered);
+        }}
+
+        async function triggerRemoteScan() {{
+            const btn = document.getElementById('scan-btn');
+            if (btn) btn.textContent = 'Syncing...';
+            try {{
+                await fetch('/api/vault/scan', {{ method: 'POST' }});
+                await loadVaultFiles();
+            }} catch (e) {{
+                console.error(e);
+            }} finally {{
+                if (btn) btn.textContent = 'Sync Drives';
+            }}
         }}
 
         function playVideo(name, url, size) {{
@@ -461,22 +503,34 @@ def render_master_portal_html(
             document.getElementById('doc-modal').classList.remove('hidden');
         }}
 
-        function inspectRaw(name, path) {{
-            document.getElementById('raw-title').textContent = `${{name}} (${{path}})`;
-            const sampleJson = {{
-                "database": "D:\\\\JarvisVault\\\\jarvis_memory.db",
-                "storage_engine": "SQLite 3.45 (WAL Mode)",
-                "tables": ["files_index", "personal_intelligence", "chat_history", "task_executions"],
-                "last_backup": "C:\\\\JarvisBackup\\\\jarvis_memory.db",
-                "total_records": 1420,
-                "hardware": {{
-                    "host": "Acer Aspire 3 (Windows 11)",
-                    "wd_1tb_drive": "ONLINE (Primary Vault)",
-                    "phone_bridge": "Samsung Galaxy S26 Ultra (Native Bridge)"
-                }}
-            }};
-            document.getElementById('raw-content').textContent = JSON.stringify(sampleJson, null, 2);
+        async function inspectRaw(name, encodedPath, source) {{
+            const rawPath = decodeURIComponent(encodedPath);
+            document.getElementById('raw-title').textContent = `${{name}} (${{rawPath}})`;
+            document.getElementById('raw-content').textContent = 'Loading raw data from device...';
             document.getElementById('raw-modal').classList.remove('hidden');
+
+            if (source === 'live_pc') {{
+                try {{
+                    const res = await fetch(`/api/vault/preview?path=${{encodedPath}}&mode=json`);
+                    if (res.ok) {{
+                        const payload = await res.json();
+                        if (payload.mode === 'text') {{
+                            document.getElementById('raw-content').textContent = payload.content || '';
+                            return;
+                        }}
+                        document.getElementById('raw-content').textContent = JSON.stringify(payload, null, 2);
+                        return;
+                    }}
+                }} catch (e) {{
+                    console.warn('Live raw inspect failed:', e);
+                }}
+            }}
+            const fallbackInfo = {{
+                "file": name,
+                "path": rawPath,
+                "note": "Start MixedJarvisWorker.exe on Windows 11 to stream live raw file bytes."
+            }};
+            document.getElementById('raw-content').textContent = JSON.stringify(fallbackInfo, null, 2);
         }}
 
         function copyRawContent() {{
@@ -493,8 +547,8 @@ def render_master_portal_html(
             }}
         }}
 
-        // Initialize
-        renderFileCards(MASTER_FILES);
+        // Initialize with live backend data
+        loadVaultFiles();
     </script>
 </body>
 </html>
@@ -569,6 +623,9 @@ def render_legal_docs_portal_html(active_tab: str = "report") -> str:
             </button>
             <button onclick="switchTab('apps')" id="tab-apps" class="px-4 py-2 rounded-xl text-xs font-bold transition {'bg-cyan-600 text-white' if active_tab == 'apps' else 'bg-slate-900 text-slate-400 hover:text-white'}">
                 App Installation Packages (APKs)
+            </button>
+            <button onclick="switchTab('custom')" id="tab-custom" class="px-4 py-2 rounded-xl text-xs font-bold transition {'bg-cyan-600 text-white' if active_tab == 'custom' else 'bg-slate-900 text-slate-400 hover:text-white'}">
+                + Custom Legal Pages
             </button>
         </div>
 
@@ -726,6 +783,34 @@ def render_legal_docs_portal_html(active_tab: str = "report") -> str:
                 </div>
             </div>
         </div>
+        <!-- Section 5: Custom Legal Document Creator & Saved Pages -->
+        <div id="section-custom" class="{'block' if active_tab == 'custom' else 'hidden'} space-y-6">
+            <div class="glass-panel p-6 rounded-2xl space-y-4">
+                <div>
+                    <h2 class="text-xl font-extrabold text-white">Create Legal Document Page</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Publish any contract, NDA, or compliance file as its own standalone page with PDF, TXT &amp; HTML downloads.</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <input id="legal-title" type="text" placeholder="Document Title (e.g. Oman Vendor SLA)" class="px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-cyan-500">
+                    <input id="legal-category" type="text" placeholder="Category (e.g. Compliance / NDA)" class="px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-cyan-500">
+                    <input id="legal-slug" type="text" placeholder="URL Slug (e.g. vendor-sla)" class="px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 font-mono focus:outline-none focus:border-cyan-500">
+                </div>
+                <textarea id="legal-content" rows="6" placeholder="Paste legal agreement text or clauses here..." class="w-full px-3.5 py-3 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-cyan-500"></textarea>
+                <div class="flex items-center justify-between">
+                    <span id="legal-create-status" class="text-xs text-emerald-400"></span>
+                    <button onclick="createLegalPage()" class="px-5 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs rounded-xl transition">
+                        Publish Document Page
+                    </button>
+                </div>
+            </div>
+
+            <div class="glass-panel p-6 rounded-2xl space-y-3">
+                <h3 class="text-sm font-bold text-white uppercase tracking-wider">Saved Document Pages</h3>
+                <div id="saved-legal-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div class="text-slate-500">Loading saved document pages...</div>
+                </div>
+            </div>
+        </div>
     </main>
 
     <footer class="border-t border-slate-800/80 p-6 text-center text-xs text-slate-500">
@@ -734,10 +819,11 @@ def render_legal_docs_portal_html(active_tab: str = "report") -> str:
 
     <script>
         function switchTab(name) {{
-            const tabs = ['report', 'mociip', 'contractor', 'apps'];
+            const tabs = ['report', 'mociip', 'contractor', 'apps', 'custom'];
             tabs.forEach(t => {{
                 const sec = document.getElementById('section-' + t);
                 const btn = document.getElementById('tab-' + t);
+                if (!sec || !btn) return;
                 if (t === name) {{
                     sec.classList.remove('hidden');
                     btn.className = "px-4 py-2 rounded-xl text-xs font-bold transition bg-cyan-600 text-white";
@@ -746,7 +832,63 @@ def render_legal_docs_portal_html(active_tab: str = "report") -> str:
                     btn.className = "px-4 py-2 rounded-xl text-xs font-bold transition bg-slate-900 text-slate-400 hover:text-white";
                 }}
             }});
+            if (name === 'custom') loadSavedLegalPages();
         }}
+
+        async function loadSavedLegalPages() {{
+            const box = document.getElementById('saved-legal-list');
+            if (!box) return;
+            try {{
+                const res = await fetch('/api/legal/list');
+                const data = await res.json();
+                if (!data.documents || data.documents.length === 0) {{
+                    box.innerHTML = '<div class="text-slate-500">No custom document pages published yet.</div>';
+                    return;
+                }}
+                box.innerHTML = data.documents.map(d => `
+                    <a href="${{d.url}}" target="_blank" class="p-4 bg-slate-900/70 hover:bg-slate-800 border border-slate-800 rounded-xl flex items-center justify-between transition">
+                        <div>
+                            <div class="font-bold text-slate-100">${{d.title}}</div>
+                            <div class="text-[11px] font-mono text-cyan-400">${{d.url}}</div>
+                        </div>
+                        <span class="px-3 py-1 bg-cyan-600/20 text-cyan-300 rounded-lg font-semibold">Open</span>
+                    </a>
+                `).join('');
+            }} catch (e) {{
+                box.innerHTML = '<div class="text-red-400">Could not load saved pages.</div>';
+            }}
+        }}
+
+        async function createLegalPage() {{
+            const title = document.getElementById('legal-title').value.trim();
+            const category = document.getElementById('legal-category').value.trim();
+            const slug = document.getElementById('legal-slug').value.trim();
+            const content = document.getElementById('legal-content').value.trim();
+            const status = document.getElementById('legal-create-status');
+            if (!title || !content) {{
+                status.textContent = 'Please provide a title and document content.';
+                return;
+            }}
+            status.textContent = 'Publishing...';
+            try {{
+                const res = await fetch('/api/legal/create', {{
+                    method: 'POST',
+                    headers: {{ 'Content-Type': 'application/json' }},
+                    body: JSON.stringify({{ title, category, slug, content }})
+                }});
+                const data = await res.json();
+                if (data.success) {{
+                    status.innerHTML = `Published at <a href="${{data.url}}" target="_blank" class="underline font-bold">${{data.url}}</a>`;
+                    loadSavedLegalPages();
+                }} else {{
+                    status.textContent = 'Failed to publish.';
+                }}
+            }} catch (e) {{
+                status.textContent = 'Error: ' + e.message;
+            }}
+        }}
+
+        loadSavedLegalPages();
     </script>
 </body>
 </html>

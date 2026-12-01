@@ -33,6 +33,10 @@ jobs:
         cd pc_worker
         pyinstaller --clean --noconfirm MixedJarvisWorker.spec
 
+    - name: Smoke Test Compiled Windows EXE
+      run: |
+        .\pc_worker\dist\MixedJarvisWorker.exe --smoke-test
+
     - name: Upload Executable Artifact
       uses: actions/upload-artifact@v4
       with:
