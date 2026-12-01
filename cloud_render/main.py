@@ -47,7 +47,7 @@ try:
     from .tools.research_publisher import ResearchPublisher
     from .router import AIRouter
     from .whatsapp_bridge import whatsapp_bridge
-    from .web_portal import render_master_portal_html, render_legal_docs_portal_html, render_pc_dashboard_html
+    from .web_portal import render_master_portal_html, render_legal_docs_portal_html, render_pc_dashboard_html, render_stream_deck_html
 except (ImportError, ValueError):
     from shared.constants import (
         DeviceType,
@@ -74,7 +74,7 @@ except (ImportError, ValueError):
     from cloud_render.tools.research_publisher import ResearchPublisher
     from cloud_render.router import AIRouter
     from cloud_render.whatsapp_bridge import whatsapp_bridge
-    from cloud_render.web_portal import render_master_portal_html, render_legal_docs_portal_html, render_pc_dashboard_html
+    from cloud_render.web_portal import render_master_portal_html, render_legal_docs_portal_html, render_pc_dashboard_html, render_stream_deck_html
 
 # Setup logging
 logging.basicConfig(
@@ -1057,6 +1057,64 @@ async def api_list_y9a_tasks():
     """Returns recent Huawei Y9a tasks newest first."""
     items = sorted(Y9A_REMOTE_TASKS.values(), key=lambda x: x.get("created_at", 0), reverse=True)
     return {"tasks": items[:25]}
+
+
+@app.get("/deck", response_class=HTMLResponse)
+async def serve_stream_deck_ui():
+    """Renders the WebDeck-style online Stream Deck UI for Huawei Y9a / browser."""
+    return HTMLResponse(content=render_stream_deck_html(
+        pc_online=hub.is_pc_online(),
+        y9a_online=hub.is_y9a_online(),
+        external_url=RENDER_EXTERNAL_URL
+    ))
+
+
+@app.post("/api/call/trigger")
+async def api_trigger_jarvis_call(data: Dict[str, Any] = Body(...)):
+    """Triggers a live JARVIS incoming voice call alert on Samsung S26 Ultra."""
+    call_id = f"call_{uuid.uuid4().hex[:8]}"
+    title = data.get("title") or "JARVIS Alert Call"
+    message = data.get("message") or "Update from your JARVIS network."
+    category = data.get("category") or "ALERT"
+    source = data.get("source") or "CLOUD_RELAY"
+    notif = {
+        "id": call_id,
+        "event": "JARVIS_CALL",
+        "title": title,
+        "message": message,
+        "category": category,
+        "source": source,
+        "status": "ringing",
+        "timestamp": time.time(),
+    }
+    PC_NOTIFICATIONS.insert(0, notif)
+    if len(PC_NOTIFICATIONS) > 50:
+        del PC_NOTIFICATIONS[50:]
+
+    if hub.android_clients:
+        envelope = BaseEnvelope(
+            message_type=MessageType.SYSTEM_STATUS,
+            source_device=DeviceType.CLOUD_RELAY,
+            target_device=DeviceType.ANDROID_CLIENT,
+            session_id=call_id,
+            payload=notif,
+        )
+        await hub.send_to_android(envelope)
+    return {"ok": True, "call_id": call_id, "android_connected": bool(hub.android_clients)}
+
+
+@app.post("/api/y9a/action")
+async def api_y9a_action(data: Dict[str, Any] = Body(...)):
+    """Proxies any Y9aFeatureHub action over Cloud Relay to Huawei Y9a."""
+    if not hub.is_y9a_online():
+        return JSONResponse(status_code=503, content={"ok": False, "error": "Huawei Y9a Worker is offline."})
+    tool = (data.get("tool") or "").strip()
+    args = data.get("args") or {}
+    if not tool:
+        raise HTTPException(status_code=400, detail="tool is required")
+    res = await router.relay_to_y9a(tool, args)
+    return res
+
 
 
 @app.get("/health")

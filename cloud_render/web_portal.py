@@ -1215,3 +1215,270 @@ def render_pc_dashboard_html(
 </html>
 """
 
+
+def render_stream_deck_html(pc_online: bool = False, y9a_online: bool = False, external_url: str = "") -> str:
+    """Renders the WebDeck-inspired Stream Deck UI for Huawei Y9a / browser."""
+    pc_dot = "#10B981" if pc_online else "#EF4444"
+    y9a_dot = "#10B981" if y9a_online else "#EF4444"
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>JARVIS Stream Deck</title>
+<style>
+  :root {{
+    --chassis: #0b0d12;
+    --bezel: #141821;
+    --key-bg: #1b2130;
+    --key-border: #2a3347;
+    --accent: #38bdf8;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }}
+  * {{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }}
+  html, body {{ margin: 0; padding: 0; height: 100%; background: #05070b; color: var(--text); font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }}
+  .deck-shell {{
+    height: 100%; display: flex; flex-direction: column; padding: 12px; gap: 10px;
+    background: radial-gradient(circle at top right, #0f172a, #05070b 70%);
+  }}
+  .top-bar {{
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(20,24,33,0.85); border: 1px solid #232b3b; border-radius: 14px; padding: 8px 14px;
+  }}
+  .brand {{ font-weight: 800; font-size: 14px; letter-spacing: 0.08em; display: flex; align-items: center; gap: 10px; }}
+  .status-pills {{ display: flex; gap: 8px; font-size: 11px; font-weight: 700; }}
+  .pill {{ display: flex; align-items: center; gap: 5px; background: #0f131c; border: 1px solid #263044; padding: 4px 9px; border-radius: 999px; }}
+  .dot {{ width: 7px; height: 7px; border-radius: 50%; }}
+  .folder-bar {{ display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }}
+  .folder-btn {{
+    background: #131823; border: 1px solid #252f42; color: var(--muted);
+    padding: 7px 14px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }}
+  .folder-btn.active {{ background: #1e293b; color: var(--accent); border-color: rgba(56,189,248,0.5); }}
+  .deck-board {{
+    flex: 1; background: var(--chassis); border: 2px solid #1e2534; border-radius: 22px; padding: 12px;
+    box-shadow: inset 0 6px 24px rgba(0,0,0,0.75);
+    display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(3, 1fr); gap: 10px;
+  }}
+  @media (max-aspect-ratio: 1/1) {{
+    .deck-board {{ grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(5, 1fr); }}
+  }}
+  .lcd-key {{
+    position: relative; background: linear-gradient(160deg, #222a3d 0%, #151a26 100%);
+    border: 1.5px solid var(--key-border); border-radius: 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    color: var(--text); cursor: pointer; padding: 6px; overflow: hidden;
+    box-shadow: 0 6px 0 #090c12, 0 8px 16px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.12);
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+  }}
+  .lcd-key::before {{
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 45%);
+    pointer-events: none;
+  }}
+  .lcd-key:active, .lcd-key.pressed {{
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #090c12, inset 0 0 14px rgba(56,189,248,0.35);
+    border-color: var(--accent);
+  }}
+  .lcd-key svg {{ width: 26px; height: 26px; stroke-width: 2; }}
+  .key-label {{ font-size: 11px; font-weight: 700; text-align: center; line-height: 1.15; color: #e2e8f0; }}
+  .key-sub {{ font-size: 9px; color: var(--muted); font-weight: 600; }}
+  .toast {{
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(15,23,42,0.95); border: 1px solid rgba(56,189,248,0.45);
+    color: #e0f2fe; padding: 8px 16px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }}
+  .toast.show {{ opacity: 1; }}
+</style>
+</head>
+<body>
+<div class="deck-shell">
+  <div class="top-bar">
+    <div class="brand">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      JARVIS DECK
+    </div>
+    <div class="status-pills">
+      <div class="pill"><span class="dot" id="pc-dot" style="background:{pc_dot}"></span>PC</div>
+      <div class="pill"><span class="dot" id="y9a-dot" style="background:{y9a_dot}"></span>Y9a</div>
+    </div>
+  </div>
+  <div class="folder-bar" id="folder-bar"></div>
+  <div class="deck-board" id="deck-board"></div>
+</div>
+<div class="toast" id="toast">Ready</div>
+
+<script>
+const ICONS = {{
+  play: '<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>',
+  volup: '<svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+  screen: '<svg viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="#f472b6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
+  backup: '<svg viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>',
+  wifi: '<svg viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>',
+  terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
+  music: '<svg viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  sms: '<svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  adhan: '<svg viewBox="0 0 24 24" fill="none" stroke="#fcd34d" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>'
+}};
+
+const DECKS = {{
+  "Home": [
+    {{ label: "Call S26", sub: "Voice Alert", icon: "phone", type: "call", title: "Stream Deck Call", msg: "Manual call triggered from Y9a Stream Deck." }},
+    {{ label: "Back Cam ON", sub: "Motion Guard", icon: "cam", type: "y9a", tool: "cam_start" }},
+    {{ label: "Back Cam OFF", sub: "Stop Guard", icon: "cam", type: "y9a", tool: "cam_stop" }},
+    {{ label: "Live Mic ON", sub: "Stream S26", icon: "mic", type: "y9a", tool: "mic_start" }},
+    {{ label: "Live Mic OFF", sub: "Save WAV", icon: "mic", type: "y9a", tool: "mic_stop" }},
+    {{ label: "Open VidMate", sub: "Music DL", icon: "music", type: "y9a", tool: "vidmate_open" }},
+    {{ label: "Snapshot", sub: "100GB Vault", icon: "backup", type: "y9a", tool: "backup_snapshot_create" }},
+    {{ label: "Wi-Fi Scan", sub: "Channels", icon: "wifi", type: "y9a", tool: "wifi_analytics" }},
+    {{ label: "Adhan Times", sub: "Local Prayer", icon: "adhan", type: "y9a", tool: "adhan_times" }},
+    {{ label: "Read SMS", sub: "Inbox Sync", icon: "sms", type: "y9a", tool: "sms_list" }},
+    {{ label: "PC Lock", sub: "Acer Win11", icon: "lock", type: "pc_ps", cmd: "rundll32.exe user32.dll,LockWorkStation" }},
+    {{ label: "PC Screen", sub: "Capture", icon: "screen", type: "pc_screen" }},
+    {{ label: "Play/Pause", sub: "PC Media", icon: "play", type: "pc_key", key: "playpause" }},
+    {{ label: "Next Track", sub: "PC Media", icon: "next", type: "pc_key", key: "nexttrack" }},
+    {{ label: "PC Mute", sub: "Audio", icon: "mute", type: "pc_key", key: "volumemute" }}
+  ],
+  "PC Macros": [
+    {{ label: "Vol +", sub: "PC Audio", icon: "volup", type: "pc_key", key: "volumeup" }},
+    {{ label: "Mute", sub: "PC Audio", icon: "mute", type: "pc_key", key: "volumemute" }},
+    {{ label: "Play/Pause", sub: "Media", icon: "play", type: "pc_key", key: "playpause" }},
+    {{ label: "Next", sub: "Media", icon: "next", type: "pc_key", key: "nexttrack" }},
+    {{ label: "Lock PC", sub: "Win+L", icon: "lock", type: "pc_ps", cmd: "rundll32.exe user32.dll,LockWorkStation" }},
+    {{ label: "Task Mgr", sub: "Process", icon: "terminal", type: "pc_ps", cmd: "Get-Process | Sort-Object CPU -Desc | Select -First 8 Name,CPU" }},
+    {{ label: "Git Status", sub: "mixed_jarvis", icon: "terminal", type: "pc_ps", cmd: "git status -s" }},
+    {{ label: "Open Chrome", sub: "PC Browser", icon: "screen", type: "pc_ps", cmd: "Start-Process chrome" }},
+    {{ label: "Open VS Code", sub: "IDE", icon: "terminal", type: "pc_ps", cmd: "Start-Process code" }},
+    {{ label: "Screenshot", sub: "Save PC", icon: "screen", type: "pc_screen" }}
+  ],
+  "Y9a Server": [
+    {{ label: "Back Cam ON", sub: "Security", icon: "cam", type: "y9a", tool: "cam_start" }},
+    {{ label: "Back Cam OFF", sub: "Stop", icon: "cam", type: "y9a", tool: "cam_stop" }},
+    {{ label: "Live Mic ON", sub: "Record", icon: "mic", type: "y9a", tool: "mic_start" }},
+    {{ label: "Live Mic OFF", sub: "Stop", icon: "mic", type: "y9a", tool: "mic_stop" }},
+    {{ label: "Snapshot Now", sub: "Internal", icon: "backup", type: "y9a", tool: "backup_snapshot_create" }},
+    {{ label: "Music Scan", sub: "VidMate/FLAC", icon: "music", type: "y9a", tool: "music_list" }},
+    {{ label: "Video Scan", sub: "Movies/Anime", icon: "play", type: "y9a", tool: "videos_list" }},
+    {{ label: "Wi-Fi Stats", sub: "RSSI/Ch", icon: "wifi", type: "y9a", tool: "wifi_analytics" }},
+    {{ label: "SMS Inbox", sub: "Last 50", icon: "sms", type: "y9a", tool: "sms_list" }},
+    {{ label: "Adhan Now", sub: "Prayer", icon: "adhan", type: "y9a", tool: "adhan_times" }}
+  ]
+}};
+
+let activeFolder = "Home";
+const BASE = "{external_url}".replace(/\\/$/, "") || window.location.origin;
+
+function showToast(msg) {{
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}}
+
+function renderFolders() {{
+  const bar = document.getElementById('folder-bar');
+  bar.innerHTML = Object.keys(DECKS).map(name =>
+    `<button class="folder-btn ${{name === activeFolder ? 'active' : ''}}" onclick="selectFolder('${{name}}')">${{name}}</button>`
+  ).join('');
+}}
+
+function selectFolder(name) {{
+  activeFolder = name;
+  renderFolders();
+  renderKeys();
+}}
+
+function renderKeys() {{
+  const board = document.getElementById('deck-board');
+  const keys = DECKS[activeFolder] || [];
+  board.innerHTML = keys.map((k, idx) => `
+    <div class="lcd-key" onclick="triggerKey(${{idx}})">
+      ${{ICONS[k.icon] || ICONS.terminal}}
+      <div class="key-label">${{k.label}}</div>
+      <div class="key-sub">${{k.sub || ''}}</div>
+    </div>
+  `).join('');
+}}
+
+async function triggerKey(idx) {{
+  const k = (DECKS[activeFolder] || [])[idx];
+  if (!k) return;
+  showToast('Running: ' + k.label);
+  try {{
+    if (k.type === 'call') {{
+      await fetch(BASE + '/api/call/trigger', {{
+        method: 'POST', headers: {{'Content-Type':'application/json'}},
+        body: JSON.stringify({{ title: k.title, message: k.msg, category: 'DECK' }})
+      }});
+      showToast('Calling S26 Ultra...');
+    }} else if (k.type === 'y9a') {{
+      let localOk = false;
+      try {{
+        const lanMap = {{
+          cam_start: '/cam/start', cam_stop: '/cam/stop',
+          mic_start: '/mic/start', mic_stop: '/mic/stop',
+          vidmate_open: '/vidmate/open', music_list: '/music/list',
+          videos_list: '/videos/list', wifi_analytics: '/wifi/analytics',
+          adhan_times: '/adhan', sms_list: '/sms'
+        }};
+        if (lanMap[k.tool]) {{
+          const r = await fetch('http://127.0.0.1:8765' + lanMap[k.tool], {{ signal: AbortSignal.timeout(1200) }});
+          if (r.ok) {{ localOk = true; showToast(k.label + ' OK (LAN)'); }}
+        }}
+      }} catch (e) {{}}
+      if (!localOk) {{
+        await fetch(BASE + '/api/y9a/action', {{
+          method: 'POST', headers: {{'Content-Type':'application/json'}},
+          body: JSON.stringify({{ tool: k.tool, args: {{}} }})
+        }});
+        showToast(k.label + ' sent via Cloud');
+      }}
+    }} else if (k.type === 'pc_ps') {{
+      await fetch(BASE + '/api/pc/powershell', {{
+        method: 'POST', headers: {{'Content-Type':'application/json'}},
+        body: JSON.stringify({{ command: k.cmd }})
+      }});
+      showToast('PC Executed: ' + k.label);
+    }} else if (k.type === 'pc_key') {{
+      await fetch(BASE + '/api/pc/input', {{
+        method: 'POST', headers: {{'Content-Type':'application/json'}},
+        body: JSON.stringify({{ type: 'hotkey', keys: [k.key] }})
+      }});
+      showToast('PC Key: ' + k.label);
+    }} else if (k.type === 'pc_screen') {{
+      await fetch(BASE + '/api/pc/screen?save=true');
+      showToast('PC Screenshot Saved');
+    }}
+  }} catch (e) {{
+    showToast('Error: ' + e.message);
+  }}
+}}
+
+async function pollHealth() {{
+  try {{
+    const r = await fetch(BASE + '/health');
+    const d = await r.json();
+    document.getElementById('pc-dot').style.background = d.pc_worker?.online ? '#10B981' : '#EF4444';
+    document.getElementById('y9a-dot').style.background = d.y9a_worker?.online ? '#10B981' : '#EF4444';
+  }} catch (e) {{}}
+}}
+
+renderFolders();
+renderKeys();
+pollHealth();
+setInterval(pollHealth, 8000);
+</script>
+</body>
+</html>"""
+
+
