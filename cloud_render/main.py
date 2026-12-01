@@ -1116,6 +1116,34 @@ async def api_y9a_action(data: Dict[str, Any] = Body(...)):
     return res
 
 
+@app.post("/api/s26/macro")
+async def api_s26_macro(data: Dict[str, Any] = Body(...)):
+    """Dispatches a macro or JARVIS command from Stream Deck / PC to Samsung S26 Ultra."""
+    action = (data.get("action") or "").strip()
+    arg = (data.get("arg") or "").strip()
+    if not action:
+        raise HTTPException(status_code=400, detail="action is required")
+    if not hub.android_clients:
+        return JSONResponse(status_code=503, content={"ok": False, "error": "Samsung S26 Ultra is offline from Cloud Relay."})
+    envelope = BaseEnvelope(
+        message_type=MessageType.SYSTEM_STATUS,
+        source_device=DeviceType.CLOUD_RELAY,
+        target_device=DeviceType.ANDROID_CLIENT,
+        session_id=f"s26_{uuid.uuid4().hex[:8]}",
+        payload={"action": action, "arg": arg},
+    )
+    # Also send as explicit S26_MACRO message_type
+    macro_env = BaseEnvelope(
+        message_type="S26_MACRO",
+        source_device=DeviceType.CLOUD_RELAY,
+        target_device=DeviceType.ANDROID_CLIENT,
+        session_id=envelope.session_id,
+        payload={"action": action, "arg": arg},
+    )
+    await hub.send_to_android(macro_env)
+    return {"ok": True, "action": action, "delivered": True}
+
+
 
 @app.get("/health")
 async def health_check():
