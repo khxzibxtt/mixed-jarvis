@@ -47,7 +47,7 @@ try:
     from .tools.research_publisher import ResearchPublisher
     from .router import AIRouter
     from .whatsapp_bridge import whatsapp_bridge
-    from .web_portal import render_master_portal_html, render_legal_docs_portal_html
+    from .web_portal import render_master_portal_html, render_legal_docs_portal_html, render_pc_dashboard_html
 except (ImportError, ValueError):
     from shared.constants import (
         DeviceType,
@@ -74,7 +74,7 @@ except (ImportError, ValueError):
     from cloud_render.tools.research_publisher import ResearchPublisher
     from cloud_render.router import AIRouter
     from cloud_render.whatsapp_bridge import whatsapp_bridge
-    from cloud_render.web_portal import render_master_portal_html, render_legal_docs_portal_html
+    from cloud_render.web_portal import render_master_portal_html, render_legal_docs_portal_html, render_pc_dashboard_html
 
 # Setup logging
 logging.basicConfig(
@@ -616,6 +616,213 @@ async def api_list_legal_documents():
     return {"documents": docs}
 
 
+# =====================================================================
+# WEB PC DASHBOARD, LIVE SCREEN & REMOTE TASK PUSH NOTIFICATIONS
+# =====================================================================
+
+PC_REMOTE_TASKS: Dict[str, Dict[str, Any]] = {}
+PC_NOTIFICATIONS: List[Dict[str, Any]] = []
+
+
+async def _push_pc_notification_to_mobile(title: str, message: str, task_id: str, status: str = "completed"):
+    """Records notification for mobile polling AND pushes instant WebSocket event to connected Android apps."""
+    notif = {
+        "id": f"notif_{uuid.uuid4().hex[:10]}",
+        "task_id": task_id,
+        "title": title,
+        "message": message,
+        "status": status,
+        "timestamp": time.time(),
+    }
+    PC_NOTIFICATIONS.insert(0, notif)
+    if len(PC_NOTIFICATIONS) > 50:
+        del PC_NOTIFICATIONS[50:]
+
+    if hub.android_clients:
+        envelope = BaseEnvelope(
+            message_type=MessageType.SYSTEM_STATUS,
+            source_device=DeviceType.CLOUD_RELAY,
+            target_device=DeviceType.ANDROID_CLIENT,
+            session_id=task_id,
+            payload={
+                "event": "PC_TASK_COMPLETE",
+                **notif,
+            }
+        )
+        await hub.send_to_android(envelope)
+
+
+@app.get("/pc", response_class=HTMLResponse)
+async def serve_web_pc_dashboard():
+    """Renders the Web PC Control Center & Live Screen Monitor."""
+    return HTMLResponse(content=render_pc_dashboard_html(
+        pc_online=hub.is_pc_online(),
+        external_url=RENDER_EXTERNAL_URL
+    ))
+
+
+@app.get("/api/pc/screen")
+async def api_pc_live_screen(quality: int = 65, width: int = 1280, save: bool = False, raw: bool = False):
+    """Captures a live frame from Windows 11 Acer Aspire 3 via PC Worker WebSocket."""
+    if not hub.is_pc_online():
+        return JSONResponse(status_code=503, content={"success": False, "error": "PC Worker is offline. Run MixedJarvisWorker.exe on PC."})
+
+    res = await hub.dispatch_tool_to_pc(
+        ToolCallRequestPayload(
+            call_id=f"scr_{uuid.uuid4().hex[:8]}",
+            session_id="web_pc_screen",
+            tool_name="capture_screen",
+            arguments={"quality": quality, "max_width": width, "save_to_disk": save},
+            timeout_seconds=15
+        )
+    )
+    if not res.success or not isinstance(res.result, dict):
+        return JSONResponse(status_code=500, content={"success": False, "error": res.error or "Screen capture failed"})
+
+    data = res.result
+    if raw and data.get("success") and data.get("image_base64"):
+        jpeg = base64.b64decode(data["image_base64"])
+        return Response(content=jpeg, media_type="image/jpeg")
+    return data
+
+
+@app.post("/api/pc/input")
+async def api_pc_remote_input(data: Dict[str, Any] = Body(...)):
+    """Forwards click or keystrokes from Web or Android screen preview to Windows 11."""
+    if not hub.is_pc_online():
+        raise HTTPException(status_code=503, detail="PC Worker is offline")
+
+    input_type = (data.get("type") or "click").lower()
+    if input_type == "keys":
+        res = await hub.dispatch_tool_to_pc(
+            ToolCallRequestPayload(
+                call_id=f"key_{uuid.uuid4().hex[:8]}",
+                session_id="web_pc_input",
+                tool_name="remote_key_input",
+                arguments={"text": data.get("text", ""), "press_enter": bool(data.get("press_enter", False))},
+                timeout_seconds=15
+            )
+        )
+    else:
+        res = await hub.dispatch_tool_to_pc(
+            ToolCallRequestPayload(
+                call_id=f"clk_{uuid.uuid4().hex[:8]}",
+                session_id="web_pc_input",
+                tool_name="remote_mouse_click",
+                arguments={
+                    "x_norm": float(data.get("x_norm", 0.5)),
+                    "y_norm": float(data.get("y_norm", 0.5)),
+                    "button": data.get("button", "left"),
+                    "double_click": bool(data.get("double_click", False)),
+                },
+                timeout_seconds=15
+            )
+        )
+    return {"success": res.success, "result": res.result, "error": res.error}
+
+
+@app.post("/api/pc/powershell")
+async def api_pc_powershell(data: Dict[str, Any] = Body(...)):
+    """Executes a direct PowerShell command on Windows 11 without LLM overhead."""
+    if not hub.is_pc_online():
+        return JSONResponse(status_code=503, content={"error": "PC Worker is offline"})
+    cmd = (data.get("command") or "").strip()
+    if not cmd:
+        raise HTTPException(status_code=400, detail="Missing PowerShell command")
+    res = await hub.dispatch_tool_to_pc(
+        ToolCallRequestPayload(
+            call_id=f"ps_{uuid.uuid4().hex[:8]}",
+            session_id="web_pc_ps",
+            tool_name="execute_powershell",
+            arguments={"command": cmd},
+            timeout_seconds=60
+        )
+    )
+    if res.success and isinstance(res.result, dict):
+        return res.result
+    return {"stdout": "", "stderr": res.error or "Execution failed"}
+
+
+async def _execute_remote_pc_task_bg(task_id: str, prompt: str, session_id: str):
+    """Runs autonomous PC Jarvis task via AIRouter and sends mobile push alert when finished."""
+    PC_REMOTE_TASKS[task_id]["status"] = "running"
+    try:
+        cmd = CommandRequestPayload(
+            session_id=session_id,
+            prompt=f"[REMOTE PC TASK FROM USER PHONE/WEB] Execute this directly on the Windows 11 PC using PC tools: {prompt}",
+            prefer_frontier=True
+        )
+        final_res = await router.run_autonomous_loop(cmd)
+        summary = final_res.content or final_res.text_response or "Task finished on PC."
+        status = "completed" if final_res.success else "failed"
+        PC_REMOTE_TASKS[task_id].update({
+            "status": status,
+            "summary": summary[:1200],
+            "tools_executed": final_res.tools_executed,
+            "completed_at": time.time(),
+        })
+        await _push_pc_notification_to_mobile(
+            title="PC Jarvis Task Complete" if status == "completed" else "PC Jarvis Task Issue",
+            message=summary[:240],
+            task_id=task_id,
+            status=status,
+        )
+    except Exception as e:
+        PC_REMOTE_TASKS[task_id].update({
+            "status": "failed",
+            "summary": f"Error: {e}",
+            "completed_at": time.time(),
+        })
+        await _push_pc_notification_to_mobile(
+            title="PC Jarvis Task Failed",
+            message=str(e)[:200],
+            task_id=task_id,
+            status="failed",
+        )
+
+
+@app.post("/api/pc/task")
+async def api_submit_pc_task(data: Dict[str, Any] = Body(...)):
+    """Submits a remote task to PC Jarvis from Android App or Web PC Desk, with push alert on completion."""
+    prompt = (data.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Prompt is required")
+    task_id = f"pctask_{uuid.uuid4().hex[:8]}"
+    session_id = data.get("session_id") or task_id
+    run_async = bool(data.get("run_async", True))
+
+    PC_REMOTE_TASKS[task_id] = {
+        "task_id": task_id,
+        "session_id": session_id,
+        "prompt": prompt,
+        "status": "queued",
+        "summary": "Dispatching to Acer Aspire 3...",
+        "created_at": time.time(),
+        "completed_at": None,
+    }
+
+    if run_async:
+        asyncio.create_task(_execute_remote_pc_task_bg(task_id, prompt, session_id))
+        return {"accepted": True, "task_id": task_id, "status": "running"}
+
+    await _execute_remote_pc_task_bg(task_id, prompt, session_id)
+    return PC_REMOTE_TASKS[task_id]
+
+
+@app.get("/api/pc/tasks")
+async def api_list_pc_tasks():
+    """Returns recent remote PC tasks ordered newest first."""
+    items = sorted(PC_REMOTE_TASKS.values(), key=lambda x: x.get("created_at", 0), reverse=True)
+    return {"tasks": items[:25]}
+
+
+@app.get("/api/pc/notifications")
+async def api_get_pc_notifications(since: float = 0.0):
+    """Returns PC completion push notifications newer than `since` timestamp."""
+    fresh = [n for n in PC_NOTIFICATIONS if n.get("timestamp", 0) > since]
+    return {"notifications": fresh, "server_time": time.time()}
+
+
 @app.get("/health")
 async def health_check():
     """
@@ -1020,6 +1227,14 @@ async def unified_websocket_endpoint(websocket: WebSocket):
 
             # Handle Heartbeat
             if msg.message_type == MessageType.HEARTBEAT:
+                if device_type == DeviceType.PC_WORKER and isinstance(msg.payload, dict):
+                    sh = msg.payload.get("system_health") or {}
+                    if isinstance(sh, dict):
+                        health = hub.pc_worker_info.setdefault("health", {})
+                        if "cpu_pct" in sh:
+                            health.setdefault("cpu", {})["utilization_percent"] = sh["cpu_pct"]
+                        if "ram_pct" in sh:
+                            health.setdefault("ram", {})["percent"] = sh["ram_pct"]
                 await websocket.send_text(
                     BaseEnvelope(
                         message_type=MessageType.HEARTBEAT_ACK,

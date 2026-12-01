@@ -398,6 +398,24 @@ class PCWorkerDaemon:
             app_name = args.get("app_name", "")
             return await asyncio.to_thread(self.pc_operator.launch_app, app_name)
 
+        elif tool_name == "capture_screen":
+            quality = int(args.get("quality", 65))
+            max_width = int(args.get("max_width", 1280))
+            save_to_disk = bool(args.get("save_to_disk", False))
+            return await asyncio.to_thread(self.pc_operator.capture_screen, quality, max_width, save_to_disk)
+
+        elif tool_name == "remote_mouse_click":
+            x_norm = float(args.get("x_norm", 0.5))
+            y_norm = float(args.get("y_norm", 0.5))
+            button = str(args.get("button", "left"))
+            double_click = bool(args.get("double_click", False))
+            return await asyncio.to_thread(self.pc_operator.remote_mouse_click, x_norm, y_norm, button, double_click)
+
+        elif tool_name == "remote_key_input":
+            text = str(args.get("text", ""))
+            press_enter = bool(args.get("press_enter", False))
+            return await asyncio.to_thread(self.pc_operator.remote_key_input, text, press_enter)
+
         # 3. Persistent SQLite Memory Tools
         elif tool_name == "set_memory":
             key = args.get("key", "")

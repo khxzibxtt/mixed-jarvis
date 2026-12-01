@@ -55,7 +55,11 @@ def render_master_portal_html(
             </div>
         </div>
 
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2.5 flex-wrap">
+            <a href="/pc" class="px-4 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-semibold rounded-xl text-xs flex items-center gap-1.5 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                <span>PC Remote Desk</span>
+            </a>
             <a href="/docs" class="px-4 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 font-semibold rounded-xl text-xs flex items-center gap-1.5 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 <span>Legal & Document Hub</span>
@@ -893,3 +897,321 @@ def render_legal_docs_portal_html(active_tab: str = "report") -> str:
 </body>
 </html>
 """
+
+
+def render_pc_dashboard_html(
+    pc_online: bool = False,
+    external_url: str = "https://jarvis-ol0u.onrender.com"
+) -> str:
+    """
+    Renders the Web-Accessible PC Dashboard & Live Screen Control Center at /pc.
+    Allows viewing live Windows 11 screen, clicking/typing remotely, running autonomous tasks,
+    and monitoring telemetry from any phone or browser anywhere.
+    """
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mixed Jarvis - Web PC Dashboard &amp; Live Screen</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {{ font-family: 'Plus Jakarta Sans', sans-serif; }}
+        code, pre, .font-mono {{ font-family: 'JetBrains Mono', monospace; }}
+        .glass-panel {{
+            background: rgba(15, 23, 42, 0.86);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(51, 65, 85, 0.55);
+        }}
+    </style>
+</head>
+<body class="bg-[#050811] text-slate-100 min-h-screen flex flex-col antialiased">
+    <header class="border-b border-slate-800/80 glass-panel sticky top-0 z-40 px-6 py-4 flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-3">
+            <a href="/" class="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 hover:text-white transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+            </a>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-extrabold text-lg text-white">PC REMOTE DESK</h1>
+                    <span id="pc-live-pill" class="px-2.5 py-0.5 text-[10px] font-bold rounded-full {'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' if pc_online else 'bg-amber-500/10 text-amber-400 border border-amber-500/30'}">
+                        {'ONLINE (24/7)' if pc_online else 'STANDBY / OFFLINE'}
+                    </span>
+                </div>
+                <p class="text-xs text-slate-400">Acer Aspire 3 • Live Screen Stream • Remote Task Dispatcher</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <a href="/" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition">Web Vault</a>
+            <a href="/docs" class="px-3.5 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs font-semibold rounded-xl transition">Legal Hub</a>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+        <!-- Hardware Telemetry Row -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="glass-panel p-4 rounded-2xl">
+                <span class="text-[11px] uppercase font-bold text-slate-400">CPU Load</span>
+                <div id="tel-cpu" class="text-2xl font-extrabold text-cyan-400 mt-1">--%</div>
+                <div class="text-[11px] text-slate-500 mt-1">Windows 11 Host</div>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl">
+                <span class="text-[11px] uppercase font-bold text-slate-400">Memory (RAM)</span>
+                <div id="tel-ram" class="text-xl font-extrabold text-white mt-1">-- / -- GB</div>
+                <div id="tel-ram-pct" class="text-[11px] text-slate-500 mt-1">--% used</div>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl">
+                <span class="text-[11px] uppercase font-bold text-slate-400">1TB WD Drive (D:)</span>
+                <div id="tel-disk-d" class="text-xl font-extrabold text-indigo-400 mt-1">-- GB free</div>
+                <div class="text-[11px] text-slate-500 mt-1 font-mono">D:\\JarvisVault</div>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl">
+                <span class="text-[11px] uppercase font-bold text-slate-400">Power &amp; Disk C:</span>
+                <div id="tel-batt" class="text-xl font-extrabold text-emerald-400 mt-1">--%</div>
+                <div id="tel-disk-c" class="text-[11px] text-slate-500 mt-1">C: -- GB free</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left / Main: Live Screen Monitor -->
+            <div class="lg:col-span-7 glass-panel rounded-2xl overflow-hidden flex flex-col">
+                <div class="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="font-bold text-sm text-white">Live Windows 11 Screen</h2>
+                        <p id="screen-meta" class="text-[11px] text-slate-400 font-mono">Tap screen to click remotely • Enable Live Watch for auto-refresh</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="btn-live-stream" onclick="toggleLiveStream()" class="px-3.5 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold rounded-xl transition">
+                            Start Live Stream
+                        </button>
+                        <button onclick="fetchScreenFrame(true)" class="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold rounded-xl transition">
+                            Screenshot
+                        </button>
+                        <a id="btn-dl-shot" href="#" download="pc_screenshot.jpg" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition hidden">
+                            Save
+                        </a>
+                    </div>
+                </div>
+
+                <div class="bg-black relative flex-1 min-h-[300px] flex items-center justify-center p-2">
+                    <img id="pc-screen-img" onclick="handleScreenClick(event)" src="" alt="PC Screen Preview" class="max-w-full max-h-[520px] rounded-lg cursor-crosshair hidden shadow-2xl border border-slate-800" />
+                    <div id="pc-screen-placeholder" class="text-center p-8 text-slate-500 text-xs space-y-2">
+                        <svg class="w-10 h-10 mx-auto text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                        <p>Click <strong>Screenshot</strong> or <strong>Start Live Stream</strong> to view Acer Aspire 3 live.</p>
+                    </div>
+                </div>
+
+                <!-- Remote Keyboard Strip -->
+                <div class="p-3 bg-slate-900/70 border-t border-slate-800 flex items-center gap-2">
+                    <input id="remote-key-text" onkeydown="if(event.key==='Enter') sendRemoteKeys(true)" type="text" placeholder="Type text into active PC window (press Enter to send)..." class="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500">
+                    <button onclick="sendRemoteKeys(true)" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold rounded-xl transition">Send Keys</button>
+                </div>
+            </div>
+
+            <!-- Right: Tell PC Jarvis To Do Something & Live Tasks -->
+            <div class="lg:col-span-5 space-y-6">
+                <!-- Autonomous PC Task Dispatcher -->
+                <div class="glass-panel rounded-2xl p-5 space-y-3">
+                    <div>
+                        <h2 class="font-bold text-sm text-white">Command PC Jarvis</h2>
+                        <p class="text-[11px] text-slate-400">Tell PC Jarvis what to build or run while you watch live. Sends mobile push notification when done.</p>
+                    </div>
+                    <textarea id="pc-task-prompt" rows="3" placeholder="Example: Open VS Code or organize my FixIt APKs on D: drive, then notify me when done..." class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"></textarea>
+                    <button id="btn-run-task" onclick="submitPcTask()" class="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-cyan-900/30 transition">
+                        Send Task to PC Jarvis
+                    </button>
+
+                    <!-- Active / Recent Task Feed -->
+                    <div class="pt-2 border-t border-slate-800 space-y-2">
+                        <div class="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase">
+                            <span>Remote Tasks &amp; Notifications</span>
+                            <button onclick="refreshTasks()" class="text-cyan-400 hover:underline">Refresh</button>
+                        </div>
+                        <div id="pc-tasks-list" class="max-h-56 overflow-y-auto space-y-2 text-xs">
+                            <div class="text-slate-500">No remote tasks queued yet.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick PowerShell Terminal -->
+                <div class="glass-panel rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-sm text-white">Direct PowerShell</h3>
+                        <span class="text-[10px] font-mono text-slate-500">Win11 Host</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="ps-cmd-input" onkeydown="if(event.key==='Enter') runPowerShellCmd()" type="text" value="Get-Process | Select -First 5" class="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl font-mono text-xs text-cyan-300 focus:outline-none focus:border-cyan-500">
+                        <button onclick="runPowerShellCmd()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl transition">Run</button>
+                    </div>
+                    <pre id="ps-output" class="bg-[#03060c] border border-slate-800 rounded-xl p-3 font-mono text-[11px] text-cyan-300 max-h-40 overflow-y-auto whitespace-pre-wrap">Ready.</pre>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let liveTimer = null;
+        let isFetchingFrame = false;
+
+        async function refreshHealth() {{
+            try {{
+                const res = await fetch('/health');
+                const data = await res.json();
+                const pc = data.pc_worker || {{}};
+                const online = !!pc.online;
+                const pill = document.getElementById('pc-live-pill');
+                pill.textContent = online ? 'ONLINE (24/7)' : 'STANDBY / OFFLINE';
+                pill.className = online
+                    ? 'px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+                    : 'px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30';
+
+                const h = (pc.metadata && pc.metadata.health) || {{}};
+                if (h.cpu) document.getElementById('tel-cpu').textContent = `${{(h.cpu.utilization_percent || 0).toFixed(1)}}%`;
+                if (h.ram) {{
+                    document.getElementById('tel-ram').textContent = `${{h.ram.used_gb || 0}} / ${{h.ram.total_gb || 0}} GB`;
+                    document.getElementById('tel-ram-pct').textContent = `${{h.ram.percent || 0}}% used`;
+                }}
+                if (h.disks) {{
+                    if (h.disks.WD_1TB_D_Drive) document.getElementById('tel-disk-d').textContent = `${{h.disks.WD_1TB_D_Drive.free_gb || 0}} GB free`;
+                    if (h.disks.C_Drive) document.getElementById('tel-disk-c').textContent = `C: ${{h.disks.C_Drive.free_gb || 0}} GB free`;
+                }}
+                if (h.battery) {{
+                    document.getElementById('tel-batt').textContent = `${{h.battery.percent || '--'}}% ${{h.battery.power_plugged ? 'AC' : ''}}`;
+                }}
+            }} catch (e) {{}}
+        }}
+
+        async function fetchScreenFrame(saveToDisk = false) {{
+            if (isFetchingFrame) return;
+            isFetchingFrame = true;
+            const meta = document.getElementById('screen-meta');
+            try {{
+                const res = await fetch(`/api/pc/screen?quality=65&width=1280&save=${{saveToDisk}}`);
+                const data = await res.json();
+                if (res.ok && data.success && data.image_base64) {{
+                    const src = `data:image/jpeg;base64,${{data.image_base64}}`;
+                    const img = document.getElementById('pc-screen-img');
+                    img.src = src;
+                    img.classList.remove('hidden');
+                    document.getElementById('pc-screen-placeholder').classList.add('hidden');
+                    const dl = document.getElementById('btn-dl-shot');
+                    dl.href = src;
+                    dl.classList.remove('hidden');
+                    meta.textContent = `${{data.native_width}}x${{data.native_height}} • ${{(data.size_bytes/1024).toFixed(0)}} KB • ${{data.capture_ms}} ms`;
+                }} else {{
+                    meta.textContent = data.error || data.detail || 'PC Screen unavailable (is MixedJarvisWorker.exe running?)';
+                }}
+            }} catch (e) {{
+                meta.textContent = 'Screen fetch error: ' + e.message;
+            }} finally {{
+                isFetchingFrame = false;
+            }}
+        }}
+
+        function toggleLiveStream() {{
+            const btn = document.getElementById('btn-live-stream');
+            if (liveTimer) {{
+                clearInterval(liveTimer);
+                liveTimer = null;
+                btn.textContent = 'Start Live Stream';
+                btn.className = 'px-3.5 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold rounded-xl transition';
+            }} else {{
+                fetchScreenFrame(false);
+                liveTimer = setInterval(() => fetchScreenFrame(false), 1300);
+                btn.textContent = 'Stop Live Stream';
+                btn.className = 'px-3.5 py-2 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-xs font-bold rounded-xl transition';
+            }}
+        }}
+
+        async function handleScreenClick(event) {{
+            const img = event.target;
+            const rect = img.getBoundingClientRect();
+            const xNorm = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+            const yNorm = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+            document.getElementById('screen-meta').textContent = `Clicking PC at (${{(xNorm*100).toFixed(0)}}%, ${{(yNorm*100).toFixed(0)}}%)...`;
+            await fetch('/api/pc/input', {{
+                method: 'POST',
+                headers: {{ 'Content-Type': 'application/json' }},
+                body: JSON.stringify({{ type: 'click', x_norm: xNorm, y_norm: yNorm }})
+            }});
+            setTimeout(() => fetchScreenFrame(false), 350);
+        }}
+
+        async function sendRemoteKeys(pressEnter = true) {{
+            const inp = document.getElementById('remote-key-text');
+            const text = inp.value;
+            if (!text) return;
+            inp.value = '';
+            await fetch('/api/pc/input', {{
+                method: 'POST',
+                headers: {{ 'Content-Type': 'application/json' }},
+                body: JSON.stringify({{ type: 'keys', text, press_enter: pressEnter }})
+            }});
+            setTimeout(() => fetchScreenFrame(false), 350);
+        }}
+
+        async function submitPcTask() {{
+            const box = document.getElementById('pc-task-prompt');
+            const prompt = box.value.trim();
+            if (!prompt) return;
+            box.value = '';
+            const res = await fetch('/api/pc/task', {{
+                method: 'POST',
+                headers: {{ 'Content-Type': 'application/json' }},
+                body: JSON.stringify({{ prompt, run_async: true }})
+            }});
+            if (res.ok && !liveTimer) {{
+                toggleLiveStream();
+            }}
+            refreshTasks();
+        }}
+
+        async function refreshTasks() {{
+            try {{
+                const res = await fetch('/api/pc/tasks');
+                const data = await res.json();
+                const list = document.getElementById('pc-tasks-list');
+                const tasks = data.tasks || [];
+                if (tasks.length === 0) {{
+                    list.innerHTML = '<div class="text-slate-500">No remote tasks queued yet.</div>';
+                    return;
+                }}
+                list.innerHTML = tasks.map(t => `
+                    <div class="p-3 bg-slate-950/90 border border-slate-800 rounded-xl space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-slate-200 truncate">${{t.prompt}}</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${{t.status === 'completed' ? 'bg-emerald-500/10 text-emerald-400' : (t.status === 'failed' ? 'bg-rose-500/10 text-rose-400' : 'bg-cyan-500/10 text-cyan-400')}}">${{t.status}}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-400 whitespace-pre-wrap">${{t.summary || 'Executing on Acer Aspire 3...'}}</div>
+                    </div>
+                `).join('');
+            }} catch (e) {{}}
+        }}
+
+        async function runPowerShellCmd() {{
+            const cmd = document.getElementById('ps-cmd-input').value.trim();
+            if (!cmd) return;
+            const out = document.getElementById('ps-output');
+            out.textContent = 'Running on Windows 11...';
+            const res = await fetch('/api/pc/powershell', {{
+                method: 'POST',
+                headers: {{ 'Content-Type': 'application/json' }},
+                body: JSON.stringify({{ command: cmd }})
+            }});
+            const data = await res.json();
+            out.textContent = data.stdout || data.stderr || JSON.stringify(data, null, 2);
+        }}
+
+        refreshHealth();
+        refreshTasks();
+        setInterval(refreshHealth, 5000);
+        setInterval(refreshTasks, 3000);
+    </script>
+</body>
+</html>
+"""
+

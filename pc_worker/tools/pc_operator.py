@@ -5,8 +5,11 @@ controls connected Galaxy S26 Ultra via ADB, and decompiles APKs via JADX CLI.
 """
 
 import os
+import io
 import sys
 import time
+import base64
+import ctypes
 import shutil
 import logging
 import subprocess
@@ -326,3 +329,128 @@ class PCOperatorTool:
             return {"status": "launched", "application": app_name}
         except Exception as e:
             return {"status": "error", "error": str(e)}
+
+    # =====================================================================
+    # LIVE SCREEN CAPTURE & REMOTE INTERACTION (WINDOWS 11)
+    # =====================================================================
+
+    def capture_screen(
+        self,
+        quality: int = 65,
+        max_width: int = 1280,
+        save_to_disk: bool = False
+    ) -> Dict[str, Any]:
+        """
+        Captures the live Windows desktop screen and returns compressed JPEG base64.
+        Uses mss + Pillow for low-latency streaming, with ImageGrab & .NET fallbacks.
+        """
+        start = time.time()
+        img = None
+        orig_w, orig_h = 1920, 1080
+
+        try:
+            import mss
+            from PIL import Image
+            with mss.mss() as sct:
+                monitor = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
+                sct_img = sct.grab(monitor)
+                orig_w, orig_h = sct_img.size
+                img = Image.frombytes("RGB", sct_img.size, sct_img.bgra, "raw", "BGRX")
+        except Exception as e1:
+            logger.debug(f"mss capture failed, trying ImageGrab: {e1}")
+            try:
+                from PIL import ImageGrab, Image
+                img = ImageGrab.grab()
+                orig_w, orig_h = img.size
+            except Exception as e2:
+                logger.warning(f"All Python screen capture methods failed: {e1} / {e2}")
+                return {"success": False, "error": f"Screen capture failed: {e2}"}
+
+        if img is None:
+            return {"success": False, "error": "Failed to acquire screen frame."}
+
+        try:
+            from PIL import Image
+            if img.mode != "RGB":
+                img = img.convert("RGB")
+
+            out_w, out_h = img.size
+            if max_width > 0 and out_w > max_width:
+                ratio = max_width / float(out_w)
+                out_w = max_width
+                out_h = max(1, int(out_h * ratio))
+                resampler = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
+                img = img.resize((out_w, out_h), resampler)
+
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=max(20, min(95, int(quality))), optimize=True)
+            jpeg_bytes = buf.getvalue()
+            b64_data = base64.b64encode(jpeg_bytes).decode("ascii")
+
+            saved_path = None
+            if save_to_disk:
+                base_dir = os.path.join(VAULT_DIR_PRIMARY, "Screenshots") if (sys.platform == "win32" and os.path.exists("D:\\")) else os.path.join(os.path.expanduser("~"), "JarvisVault", "Screenshots")
+                os.makedirs(base_dir, exist_ok=True)
+                saved_path = os.path.join(base_dir, f"pc_screen_{int(time.time())}.jpg")
+                with open(saved_path, "wb") as f:
+                    f.write(jpeg_bytes)
+
+            return {
+                "success": True,
+                "image_base64": b64_data,
+                "mime_type": "image/jpeg",
+                "width": out_w,
+                "height": out_h,
+                "native_width": orig_w,
+                "native_height": orig_h,
+                "size_bytes": len(jpeg_bytes),
+                "saved_path": saved_path,
+                "timestamp": time.time(),
+                "capture_ms": round((time.time() - start) * 1000, 1)
+            }
+        except Exception as e:
+            return {"success": False, "error": f"Image encode error: {e}"}
+
+    def remote_mouse_click(self, x_norm: float, y_norm: float, button: str = "left", double_click: bool = False) -> Dict[str, Any]:
+        """Moves the Windows cursor to normalized coordinates (0.0-1.0) and clicks."""
+        if sys.platform != "win32":
+            return {"success": False, "error": "Remote mouse click requires Windows 11 host."}
+        try:
+            user32 = ctypes.windll.user32
+            screen_w = user32.GetSystemMetrics(0)
+            screen_h = user32.GetSystemMetrics(1)
+            abs_x = max(0, min(screen_w - 1, int(x_norm * screen_w)))
+            abs_y = max(0, min(screen_h - 1, int(y_norm * screen_h)))
+            user32.SetCursorPos(abs_x, abs_y)
+
+            down_flag, up_flag = (0x0008, 0x0010) if button.lower() == "right" else (0x0002, 0x0004)
+            clicks = 2 if double_click else 1
+            for _ in range(clicks):
+                user32.mouse_event(down_flag, 0, 0, 0, 0)
+                time.sleep(0.03)
+                user32.mouse_event(up_flag, 0, 0, 0, 0)
+                time.sleep(0.04)
+
+            return {"success": True, "x": abs_x, "y": abs_y, "button": button, "double_click": double_click}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def remote_key_input(self, text: str, press_enter: bool = False) -> Dict[str, Any]:
+        """Types text onto the active Windows window using PowerShell SendKeys."""
+        if sys.platform != "win32":
+            return {"success": False, "error": "Remote key input requires Windows 11 host."}
+        try:
+            # Escape special SendKeys characters
+            escaped = text
+            for ch in ["+", "^", "%", "~", "(", ")", "{", "}", "[", "]"]:
+                escaped = escaped.replace(ch, "{" + ch + "}")
+            if press_enter:
+                escaped += "{ENTER}"
+            ps_script = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                f"[System.Windows.Forms.SendKeys]::SendWait('{escaped.replace(chr(39), chr(39)*2)}')"
+            )
+            res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], capture_output=True, text=True, timeout=15)
+            return {"success": res.returncode == 0, "typed_length": len(text), "press_enter": press_enter, "stderr": res.stderr}
+        except Exception as e:
+            return {"success": False, "error": str(e)}

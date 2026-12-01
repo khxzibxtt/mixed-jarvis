@@ -150,6 +150,37 @@ class AIRouter:
                 ]
             ),
             ToolDefinition(
+                name="launch_app",
+                description="Opens a Windows 11 desktop application, website URL, or file/folder directly on screen.",
+                parameters=[
+                    {"name": "app_name", "type": "string", "description": "Application executable name, file path, or URL to launch."}
+                ]
+            ),
+            ToolDefinition(
+                name="capture_screen",
+                description="Takes a live screenshot of the Windows 11 PC screen and optionally saves it to D:\\JarvisVault\\Screenshots\\.",
+                parameters=[
+                    {"name": "quality", "type": "integer", "description": "JPEG quality (20-95, default 70).", "required": False},
+                    {"name": "save_to_disk", "type": "boolean", "description": "Whether to save the screenshot to D:\\JarvisVault\\Screenshots\\.", "required": False}
+                ]
+            ),
+            ToolDefinition(
+                name="remote_mouse_click",
+                description="Clicks on the Windows PC screen at normalized coordinates (0.0 to 1.0).",
+                parameters=[
+                    {"name": "x_norm", "type": "number", "description": "Horizontal normalized coordinate 0.0 (left) to 1.0 (right)."},
+                    {"name": "y_norm", "type": "number", "description": "Vertical normalized coordinate 0.0 (top) to 1.0 (bottom)."}
+                ]
+            ),
+            ToolDefinition(
+                name="remote_key_input",
+                description="Types text into the currently focused window on Windows 11.",
+                parameters=[
+                    {"name": "text", "type": "string", "description": "Text to type on the PC."},
+                    {"name": "press_enter", "type": "boolean", "description": "Press Enter after typing.", "required": False}
+                ]
+            ),
+            ToolDefinition(
                 name="train_on_directory",
                 description="Autonomous self-training tool: batch-scans a PC/Vault directory, extracts personal knowledge and code dossiers, and writes structured intelligence into D:\\JarvisVault\\PersonalIntelligence\\.",
                 parameters=[
