@@ -1394,7 +1394,9 @@ const DECKS = {{
     {{ dev: "pc", label: "Git Status", sub: "Repo", icon: "terminal", type: "pc_ps", cmd: "git status -s" }},
     {{ dev: "pc", label: "Chrome", sub: "Launch", icon: "screen", type: "pc_ps", cmd: "Start-Process chrome" }},
     {{ dev: "pc", label: "VS Code", sub: "Launch", icon: "terminal", type: "pc_ps", cmd: "Start-Process code" }},
-    {{ dev: "pc", label: "Screenshot", sub: "Save PC", icon: "screen", type: "pc_screen" }}
+    {{ dev: "pc", label: "Screenshot", sub: "Save PC", icon: "screen", type: "pc_screen" }},
+    {{ dev: "pc", label: "OBS Record", sub: "F9 Toggle", icon: "cam", type: "pc_key", key: "f9" }},
+    {{ dev: "pc", label: "OBS Replay", sub: "F10 Save", icon: "cam", type: "pc_key", key: "f10" }}
   ],
   "Y9a Server": [
     {{ dev: "y9a", label: "Rear Cam ON", sub: "Security", icon: "cam", type: "y9a", tool: "cam_start" }},
@@ -1402,10 +1404,14 @@ const DECKS = {{
     {{ dev: "y9a", label: "Live Mic ON", sub: "Record", icon: "mic", type: "y9a", tool: "mic_start" }},
     {{ dev: "y9a", label: "Live Mic OFF", sub: "Save WAV", icon: "mic", type: "y9a", tool: "mic_stop" }},
     {{ dev: "y9a", label: "Snapshot", sub: "100GB", icon: "backup", type: "y9a", tool: "backup_snapshot_create" }},
-    {{ dev: "y9a", label: "Music Scan", sub: "VidMate", icon: "music", type: "y9a", tool: "music_list" }},
-    {{ dev: "y9a", label: "Video Scan", sub: "Movies", icon: "play", type: "y9a", tool: "videos_list" }},
+    {{ dev: "y9a", label: "Bedtime", sub: "Lock+Guard", icon: "lock", type: "y9a", tool: "bedtime_routine" }},
+    {{ dev: "y9a", label: "Briefing", sub: "Morning", icon: "adhan", type: "y9a", tool: "briefing" }},
+    {{ dev: "y9a", label: "Alarms", sub: "Schedule", icon: "adhan", type: "y9a", tool: "alarms_list" }},
+    {{ dev: "y9a", label: "Notes", sub: "Grocery", icon: "sms", type: "y9a", tool: "notes_list" }},
+    {{ dev: "y9a", label: "Habits", sub: "Streaks", icon: "play", type: "y9a", tool: "habits_list" }},
     {{ dev: "y9a", label: "Wi-Fi Stats", sub: "RSSI/Ch", icon: "wifi", type: "y9a", tool: "wifi_analytics" }},
-    {{ dev: "y9a", label: "SMS Inbox", sub: "Last 50", icon: "sms", type: "y9a", tool: "sms_list" }},
+    {{ dev: "y9a", label: "SMS Inbox", sub: "OTP+Last50", icon: "sms", type: "y9a", tool: "sms_list" }},
+    {{ dev: "y9a", label: "Uptime Wall", sub: "All Nodes", icon: "terminal", type: "y9a", tool: "uptime_wall" }},
     {{ dev: "y9a", label: "Adhan Now", sub: "Prayer", icon: "adhan", type: "y9a", tool: "adhan_times" }}
   ]
 }};
