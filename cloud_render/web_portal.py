@@ -1382,7 +1382,13 @@ const DECKS = {{
     {{ dev: "s26", label: "Vol -", sub: "S26 Audio", icon: "voldown", type: "s26", action: "volume_down" }},
     {{ dev: "s26", label: "S26 Home", sub: "Screen", icon: "home", type: "s26", action: "home" }},
     {{ dev: "s26", label: "Weather Now", sub: "AI Voice", icon: "terminal", type: "s26", action: "jarvis_cmd", arg: "Give me a quick weather and status briefing" }},
-    {{ dev: "s26", label: "Check SMS", sub: "AI Read", icon: "sms", type: "s26", action: "jarvis_cmd", arg: "Read my latest Y9a SMS messages" }}
+    {{ dev: "s26", label: "Check SMS", sub: "AI Read", icon: "sms", type: "s26", action: "jarvis_cmd", arg: "Read my latest Y9a SMS messages" }},
+    {{ dev: "s26", label: "Prev Track", sub: "S26 Media", icon: "next", type: "s26", action: "media_prev" }},
+    {{ dev: "s26", label: "Mute", sub: "S26 Audio", icon: "voldown", type: "s26", action: "mute" }},
+    {{ dev: "s26", label: "Torch On", sub: "Flashlight", icon: "phone", type: "s26", action: "flashlight_on" }},
+    {{ dev: "s26", label: "Torch Off", sub: "Flashlight", icon: "phone", type: "s26", action: "flashlight_off" }},
+    {{ dev: "s26", label: "Battery", sub: "Say Level", icon: "mic", type: "s26", action: "battery_report" }},
+    {{ dev: "s26", label: "What Time", sub: "Say Time", icon: "mic", type: "s26", action: "time_report" }}
   ],
   "PC (Acer)": [
     {{ dev: "pc", label: "Vol +", sub: "PC Audio", icon: "volup", type: "pc_key", key: "volumeup" }},
