@@ -1112,8 +1112,18 @@ async def api_y9a_action(data: Dict[str, Any] = Body(...)):
     args = data.get("args") or {}
     if not tool:
         raise HTTPException(status_code=400, detail="tool is required")
-    res = await router.relay_to_y9a(tool, args)
-    return res
+    res = await hub.dispatch_tool_to_y9a(
+        ToolCallRequestPayload(
+            call_id=f"y9a_act_{uuid.uuid4().hex[:8]}",
+            session_id="y9a_action",
+            tool_name=tool,
+            arguments=args if isinstance(args, dict) else {},
+            timeout_seconds=30,
+        )
+    )
+    if res.success and isinstance(res.result, dict):
+        return res.result
+    return {"ok": False, "error": res.error or "Y9a action failed"}
 
 
 @app.post("/api/s26/macro")
